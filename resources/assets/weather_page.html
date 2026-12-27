@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>🌸Bining🌿 날씨 지역 설정</title>
+<style>
+  :root {
+    --pink: #fa0587; --pink-dark: #e91b7d;
+    --bg: #fff7fa; --card: #ffffff;
+    --pink-border: #ffd6e8; --pink-soft: #fff0f6;
+    --text: #3a3a3a; --gray: #9aa0a6;
+  }
+  /* [fix66-2] 우측 쏠림/잘림 방지 — 모든 요소 border-box + 폭 제한 */
+  * {
+    margin: 0; padding: 0;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  img, canvas, svg, video { max-width: 100%; height: auto; }
+  /* [fix65-④] 최상위 래퍼 고정: 상태바·시스템바 위치 불변, 화면 = 100dvh */
+  html, body {
+    margin: 0; padding: 0; box-sizing: border-box;
+    height: 100dvh; max-height: 100dvh; overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    background: var(--bg); color: var(--text);
+    line-height: 1.45;
+    display: flex; flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    width: 100%;
+  }
+  header {
+    flex: 0 0 auto;
+    padding: 14px 16px 10px;
+    background: linear-gradient(135deg, #fff0f6, #ffe3ef);
+    border-bottom: 1px solid var(--pink-border);
+    display: flex; align-items: center; gap: 8px;
+    z-index: 5; position: relative;
+  }
+  header h1 { font-size: clamp(15px, 4.2vw, 19px); color: var(--pink-dark); font-weight: 700; flex: 1; }
+  header .ver { font-size: clamp(10px, 2.8vw, 12px); color: var(--gray); }
+  .desc {
+    flex: 0 0 auto;
+    padding: 10px 16px; font-size: clamp(12px, 3.4vw, 14px); color: #7a6b72;
+    background: var(--card); border-bottom: 1px solid #ffeaf2; line-height: 1.5;
+  }
+  /* 스크롤바 시각 제거 — 매끈한 앱 화면 (본문 내부 스크롤 동작은 유지) */
+  ::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  html, body, #main, .desc, #cur, #list { scrollbar-width: none; }
+  /* [fix65-④][fix7-4] 가운데 본문 영역만 내부 세로 스크롤 — 닫기 바는 flex 형제 요소이므로
+     별도 하단 패딩 없이 스크롤 본문이 닫기 바 바로 위까지 꽉 차게 배치 */
+  #main {
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 12px 16px 12px 16px;
+    max-width: 640px; margin-left: auto; margin-right: auto;
+    width: 100%;
+  }
+  /* [fix66-2] #main 내부 블록 요소 전부 폭 제한 */
+  #main > * { max-width: 100%; min-width: 0; }
+  .section-title, .chips, .status, .errbox, .sys, .gps-steps { max-width: 100%; overflow-wrap: break-word; }
+  .section-title { font-size: clamp(11px, 3.1vw, 13px); font-weight: 700; color: var(--pink-dark); margin: 10px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .chip {
+    border: 1.5px solid var(--pink-border); background: var(--card); color: var(--text);
+    border-radius: 18px; padding: clamp(8px, 2.2vw, 11px) clamp(12px, 3.6vw, 16px);
+    font-size: clamp(12.5px, 3.5vw, 14.5px); font-weight: 600;
+  }
+  .chip:active { background: var(--pink-soft); }
+  .chip.cur { background: linear-gradient(135deg, var(--pink), #ff7fbf); color: #fff; border-color: transparent; }
+  .searchrow { display: flex; gap: 8px; margin-bottom: 10px; max-width: 100%; min-width: 0; }
+  #q {
+    flex: 1 1 0; min-width: 0; max-width: 100%;
+    border: 1.5px solid var(--pink-border); border-radius: 20px;
+    padding: 10px 14px; font-size: clamp(13px, 3.6vw, 15px); outline: none; background: #fff;
+  }
+  #q:focus { border-color: var(--pink); }
+  .btn {
+    flex: 0 0 auto; flex-shrink: 0; max-width: 100%;
+    border: none; border-radius: 20px;
+    background: linear-gradient(135deg, var(--pink), #ff7fbf);
+    color: #fff; font-size: clamp(12.5px, 3.5vw, 14.5px); font-weight: 700;
+    padding: clamp(9px, 2.4vw, 12px) clamp(14px, 4vw, 18px);
+  }
+  .btn:active { opacity: .8; }
+  .btn.ghost {
+    background: var(--card); color: var(--pink-dark);
+    border: 1.5px solid var(--pink-border); width: 100%; padding: 11px 0; margin-top: 8px;
+    border-radius: 14px;
+  }
+  #results { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+  .res {
+    text-align: left; border: 1.5px solid var(--pink-border); background: var(--card); color: var(--text);
+    border-radius: 12px; padding: 10px 12px; font-size: clamp(12.5px, 3.5vw, 14.5px);
+  }
+  .res small { display: block; color: var(--gray); font-size: 11px; margin-top: 2px; }
+  .res:active { background: var(--pink-soft); }
+  .status {
+    padding: 12px 14px; border-radius: 14px;
+    background: var(--card); border: 1px solid var(--pink-border);
+    font-size: clamp(12px, 3.4vw, 14px); line-height: 1.6;
+  }
+  .status b { color: var(--pink-dark); }
+  .status small { color: var(--gray); }
+  .curbox { margin-bottom: 4px; }
+  .sys { text-align: center; font-size: clamp(10.5px, 3vw, 12.5px); color: var(--gray); padding: 10px 8px 4px; }
+
+  /* ═══ [fix65-①] 기상청 API 토글 — 박스형 토글 카드 UI ═══ */
+  .kma-card {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--card); border: 1.5px solid var(--pink-border);
+    border-radius: 16px; padding: 13px 14px; margin: 8px 0;
+    box-shadow: 0 1px 4px rgba(250, 5, 135, .06);
+    width: 100%; max-width: 100%; min-width: 0; overflow: hidden;
+  }
+  .kma-card .kma-info { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; word-break: keep-all; }
+  .kma-card .kma-title {
+    font-size: clamp(13px, 3.6vw, 15px); font-weight: 700; color: var(--text);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .kma-card .kma-sub {
+    font-size: clamp(10.5px, 2.9vw, 12px); color: var(--gray); margin-top: 3px; line-height: 1.45;
+  }
+  .kma-card .kma-sub b { color: var(--pink-dark); font-weight: 700; }
+  /* ON/OFF 토글 스위치 */
+  .kma-switch {
+    flex: 0 0 auto; flex-shrink: 0; position: relative; width: 58px; height: 32px;
+    border-radius: 16px; border: none; cursor: pointer;
+    background: var(--pink-border); transition: background .2s;
+    padding: 0;
+  }
+  .kma-switch .knob {
+    position: absolute; top: 3px; left: 3px; width: 26px; height: 26px;
+    border-radius: 13px; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.25);
+    transition: transform .2s;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 800; color: var(--gray);
+  }
+  .kma-switch.on { background: linear-gradient(135deg, var(--pink), #ff7fbf); }
+  .kma-switch.on .knob { transform: translateX(26px); color: var(--pink-dark); }
+  .kma-badge {
+    display: inline-block; font-size: 10px; font-weight: 800; border-radius: 8px;
+    padding: 1px 7px; margin-left: 4px; vertical-align: 1px;
+  }
+  .kma-badge.on { background: var(--pink-soft); color: var(--pink-dark); border: 1px solid var(--pink-border); }
+  .kma-badge.off { background: var(--pink-soft); color: var(--gray); border: 1px solid var(--pink-border); }
+
+  /* [fix65-②] GPS 진행 단계 표시 */
+  .gps-steps { font-size: 11px; color: var(--gray); margin-top: 4px; line-height: 1.5; }
+
+  .toast {
+    position: fixed; left: 50%;
+    /* [fix7-2] ✕ 닫기 버튼(하단 고정 바) 위쪽 안전 위치 — 글자 겹침 방지 */
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+    top: auto;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,.72); color: #fff; font-size: 12px;
+    padding: 8px 14px; border-radius: 18px; z-index: 99;
+    opacity: 0; transition: opacity .25s; pointer-events: none;
+    max-width: 86vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toast.show { opacity: 1; }
+  .errbox {
+    margin: 0 0 10px; padding: 9px 12px; border-radius: 12px;
+    background: #fff2f2; border: 1.5px solid #e74c3c;
+    color: #c0392b; font-size: 11.5px; line-height: 1.5;
+    word-break: break-all; white-space: pre-wrap; display: none;
+  }
+  .errbox.show { display: block; }
+
+  /* ═══ [fix65-⑤][fix7-3] ✕ 닫기 — 하단 고정 바 ═══
+     시스템 바(최근 앱·홈·뒤로가기) 처리는 body 의 padding-bottom(env) 이 1회만 담당.
+     closebar 자체의 하단 env() 패딩을 제거해 이중 inset 으로 인해 닫기 버튼이
+     붕 떠 보이고 아래 빈 공간이 남던 문제를 해결 — 버튼이 시스템 바 바로 위에 단정하게 자리잡음 */
+  .closebar {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+    background: var(--pink-soft);
+    border-top: 1px solid var(--pink-border);
+    z-index: 50; position: relative;
+    pointer-events: auto;
+    display: none;              /* [이중 닫기 해소] Electron 대화상자 안에서는 숨김 — 바깥 ✕ 닫기 1개만 표시 */
+  }
+  .closebar .btn-close {
+    display: block; width: 100%; border: none; border-radius: 22px;
+    background: linear-gradient(135deg, var(--pink), #ff7fbf);
+    color: #fff; font-size: clamp(14px, 4vw, 16px); font-weight: 700;
+    padding: 13px 0; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(250, 5, 135, .25);
+    pointer-events: auto; position: relative; z-index: 51;
+  }
+  .closebar .btn-close:active { opacity: .85; }
+
+  html { -webkit-text-size-adjust: 100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚙️ 날씨 지역 설정</h1>
+  <span class="ver">Bining v1.0.5</span>
+</header>
+<div class="desc">거주지 또는 현재 머무는 지역을 지정하면<br>좌측 하단 위젯(캘린더·날씨)에 즉시 반영됩니다.</div>
+<div id="main">
+  <div class="status curbox" id="wcard" style="display:none"></div>
+  <div class="errbox" id="errbox"></div>
+  <div class="status curbox" id="cur">현재 지역을 확인하는 중…</div>
+
+  <div class="section-title">🔧 진단 도구 (DIAG 빌드)</div>
+  <div class="searchrow">
+    <button class="btn" id="diagBtn" style="flex:1">🧾 진단 로그 보기</button>
+  </div>
+  <div class="status" id="diagbox" style="display:none;white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;text-align:left"></div>
+
+  <div class="section-title">🛰 데이터 제공처 우선순위</div>
+  <div class="kma-card" id="kmaCard">
+    <div class="kma-info">
+      <div class="kma-title">🛰 기상청 API 사용 <span class="kma-badge on" id="kmaBadge">ON</span></div>
+      <div class="kma-sub" id="kmaSub">ON: <b>기상청 1순위</b> · Open-Meteo 2순위</div>
+    </div>
+    <button class="kma-switch on" id="kma" type="button" aria-label="기상청 API 사용 토글"><span class="knob" id="kmaKnob"></span></button>
+  </div>
+
+  <div class="section-title">📍 주요 도시 바로 선택</div>
+  <div class="chips" id="cities"></div>
+
+  <div class="section-title">🔍 지역 검색</div>
+  <div class="searchrow">
+    <input id="q" maxlength="40" placeholder="예: 시흥시 신천동">
+    <button class="btn" id="go">🔍 조회</button>
+  </div>
+  <div id="results"></div>
+
+  <button class="btn ghost" id="gps">📡 현재 GPS 위치로 자동 설정</button>
+  <div class="gps-steps" id="gpsSteps" style="display:none"></div>
+  <button class="btn ghost" id="kmaKeyToggle">🔑 개인 기상청 API 키 설정 (접힘)</button>
+  <div id="kmaKeyBox" style="display:none">
+    <input id="kmaKey" maxlength="120" placeholder="기상청 단기예보 서비스키(serviceKey)" style="width:100%;border:1.5px solid #ffd6e8;border-radius:20px;padding:10px 14px;font-size:13px;outline:none;background:#fff;margin-top:6px">
+    <div class="searchrow" style="margin-top:8px">
+      <button class="btn" id="kmaKeySave" style="flex:1">💾 저장·적용</button>
+      <button class="btn" id="kmaKeyReset" style="flex:1">↺ 내장 키로 초기화</button>
+    </div>
+    <div class="sys" style="padding:6px 0 2px">입력하지 않으면 내장 기상청 API 키를 그대로 사용합니다. 이미 인코딩된 키(%2B, %2F, %3D 포함)는 그대로 사용됩니다.</div>
+  </div>
+  <button class="btn ghost" id="reset">↺ 기본(GPS 자동)으로 되돌리기</button>
+  <div class="sys">날씨 데이터: 기상청(KMA) + Open-Meteo 병렬 연동 · 지역검색: Open-Meteo Geocoding / Nominatim</div>
+</div>
+<div class="closebar" id="closebar">
+  <button class="btn-close" id="close">✕ 닫기</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 전역 예외 차단 + 화면 진단 (오류가 나면 빨간 박스에 표시) ===== */
+function showErr(m) {
+  try {
+    var b = document.getElementById('errbox');
+    if (!b) return;
+    b.textContent = (b.textContent ? b.textContent + '\n' : '') + String(m).slice(0, 300);
+    b.classList.add('show');
+  } catch (e) {}
+}
+window.onerror = function(msg, src, line) {
+  showErr('오류: ' + msg + ' (' + String(src || '').split('/').pop() + ':' + (line || '?') + ')');
+  return true;
+};
+window.addEventListener('error', function(ev) {
+  try { if (ev && ev.message) showErr('오류: ' + ev.message); } catch (e) {}
+}, true);
+window.addEventListener('unhandledrejection', function(ev) {
+  try { showErr('비동기 오류: ' + (ev && ev.reason && ev.reason.message ? ev.reason.message : ev.reason)); } catch (e) {}
+  try { ev.preventDefault(); } catch (e2) {}
+}, true);
+
+function $(id) { try { return document.getElementById(id); } catch (e) { return null; } }
+function toast(t) {
+  try {
+    var el = $('toast'); if (!el) return;
+    el.textContent = t; el.classList.add('show');
+    setTimeout(function(){ try { el.classList.remove('show'); } catch (e) {} }, 2000);
+  } catch (e) {}
+}
+function esc(s) {
+  try {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  } catch (e) { return ''; }
+}
+
+/* ===== 네이티브(Bining) 설정 저장: SharedPreferences 연동 =====
+   저장 키: BiningWeather (JSON {name, source, lat, lon})
+   JavascriptInterface "Bining" — 원본 앱이 등록하는 브리지와 동일 시그니처:
+   saveWeather(name, source, lat, lon) / getWeather() / clearWeather() */
+
+/* [fix8-1] 기상청 단기예보 격자(nx, ny) 변환 — 위도/경도 → KMA 격자 (Lambert 원통정각도법) */
+function toKmaGrid(lat, lon) {
+  try {
+    var DEGRAD = Math.PI / 180.0;
+    var RE = 6371.00877, GRID = 5.0, SLAT1 = 30.0, SLAT2 = 60.0, OLON = 126.0, OLAT = 38.0, XO = 43, YO = 136;
+    var re = RE / GRID, slat1 = SLAT1 * DEGRAD, slat2 = SLAT2 * DEGRAD, olon = OLON * DEGRAD, olat = OLAT * DEGRAD;
+    var sn = Math.tan(Math.PI * 0.25 + slat2 * 0.5) / Math.tan(Math.PI * 0.25 + slat1 * 0.5);
+    sn = Math.log(Math.cos(slat1) / Math.cos(slat2)) / Math.log(sn);
+    var sf = Math.tan(Math.PI * 0.25 + slat1 * 0.5);
+    sf = Math.pow(sf, sn) * Math.cos(slat1) / sn;
+    var ro = Math.tan(Math.PI * 0.25 + olat * 0.5);
+    ro = Math.pow(ro, sn) * sf / re;
+    var ra = Math.tan(Math.PI * 0.25 + lat * DEGRAD * 0.5);
+    ra = Math.pow(ra, sn) * sf / ro;
+    var theta = lon * DEGRAD - olon;
+    if (theta > Math.PI) theta -= 2.0 * Math.PI;
+    if (theta < -Math.PI) theta += 2.0 * Math.PI;
+    theta *= sn;
+    return {
+      nx: Math.floor(ra * Math.sin(theta) + XO + 0.5),
+      ny: Math.floor(ro - ra * Math.cos(theta) + YO + 0.5)
+    };
+  } catch (e) { return { nx: null, ny: null }; }
+}
+
+/* [fix8-1] 지역 저장 — regionName · lat · lon · 기상청 격자(nx, ny) · 설정 모드(manual/gps/preset)
+   를 한 세트로 localStorage + 네이티브 폴백 저장소(SharedPreferences)에 저장 */
+function saveRegion(name, source, lat, lon) {
+  var ok = false;
+  try {
+    if (window.Bining && window.Bining.saveWeather) {
+      window.Bining.saveWeather(String(name), String(source), Number(lat), Number(lon));
+      ok = true;
+    }
+  } catch (e) {}
+  try {
+    var g = (typeof lat === 'number' && isFinite(lat)) ? toKmaGrid(Number(lat), Number(lon)) : { nx: null, ny: null };
+    localStorage.setItem('bining_weather_loc', JSON.stringify({
+      name: name, source: source || 'manual', lat: lat, lon: lon, nx: g.nx, ny: g.ny
+    }));
+  } catch (e) {}
+  return ok;
+}
+function clearRegion() {
+  var ok = false;
+  try { if (window.Bining && window.Bining.clearWeather) { window.Bining.clearWeather(); ok = true; } } catch (e) {}
+  try { localStorage.removeItem('bining_weather_loc'); } catch (e) {}
+  return ok;
+}
+
+/* ===== 현재 설정 표시 ===== */
+function refreshCurrent() {
+  try {
+    var el = $('cur');
+    var cur = null;
+    try { cur = window.Bining && window.Bining.getWeather ? JSON.parse(window.Bining.getWeather()) : null; } catch (e) {}
+    if (!cur || !cur.name) { try { cur = JSON.parse(localStorage.getItem('bining_weather_loc') || 'null'); } catch (e) {} }
+    if (cur && cur.name) {
+      var gc = (typeof cur.lat === 'number' && isFinite(cur.lat)) ? toKmaGrid(cur.lat, cur.lon) : null;
+      el.innerHTML = '현재 적용: <b>' + esc(cur.name) + '</b>' +
+        (cur.source ? ' <small>(' + esc(cur.source === 'gps' ? 'GPS 자동' : (cur.source === 'manual' ? '수동 입력' : '빠른 선택')) + ')</small>' : '') +
+        (typeof cur.lat === 'number' ? '<br><small>좌표 ' + cur.lat.toFixed(3) + ', ' + cur.lon.toFixed(3) +
+          (gc ? ' · 격자 ' + gc.nx + ', ' + gc.ny : '') + '</small>' : '') +
+        '<br>날씨 위젯에 즉시 반영됩니다.';
+    } else {
+      el.innerHTML = '현재 적용: <b>GPS 자동</b><br>저장된 지역이 없으면 GPS로 자동 설정됩니다.';
+    }
+    /* 현재 선택 칩 강조 */
+    var chips = document.querySelectorAll('#cities .chip');
+    for (var i = 0; i < chips.length; i++) {
+      var c = chips[i];
+      c.className = 'chip' + (cur && cur.name && c.textContent.indexOf(String(cur.name).split(' ')[0]) === 0 ? ' cur' : '');
+    }
+  } catch (e) {}
+}
+
+/* ===== 주요 도시 (Euniverse v1.9.7과 동일 좌표) ===== */
+var CITIES = [
+  { name: '서울', lat: 37.5665, lon: 126.9780 }, { name: '성남', lat: 37.4449, lon: 127.1383 },
+  { name: '수원', lat: 37.2636, lon: 127.0286 }, { name: '인천', lat: 37.4563, lon: 126.7052 },
+  { name: '부산', lat: 35.1796, lon: 129.0756 }, { name: '대구', lat: 35.8714, lon: 128.6014 },
+  { name: '대전', lat: 36.3504, lon: 127.3845 }, { name: '광주', lat: 35.1595, lon: 126.8526 },
+  { name: '울산', lat: 35.5384, lon: 129.3114 }, { name: '제주', lat: 33.4996, lon: 126.5312 },
+  { name: '시흥', lat: 37.3802, lon: 126.8033 }
+];
+try {
+  var box = $('cities');
+  CITIES.forEach(function(p) {
+    var b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = p.name;
+    b.addEventListener('click', function() {
+      applyRegion({ name: p.name, source: 'preset', lat: p.lat, lon: p.lon });
+    });
+    box.appendChild(b);
+  });
+} catch (e) {}
+
+function geoSearchOpenMeteo(q, seq) {
+  var ac = new AbortController(); setTimeout(function() { try { ac.abort(); } catch (e) {} }, 7000);
+  return fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=12&language=ko&format=json', { signal: ac.signal })
+    .then(function(r) { return r.json(); })
+    .then(function(j) {
+      if (seq !== geoSeq) return [];
+      var KR = function(c) { return c === '대한민국' || c === 'South Korea'; };
+      return (j.results || []).map(function(x) {
+        return {
+          name: [x.admin1, x.name].filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(' '),
+          country: x.country || '', lat: x.latitude, lon: x.longitude
+        };
+      }).filter(function(p) { return p.name; })
+        .sort(function(a, b) { return (KR(b.country) ? 1 : 0) - (KR(a.country) ? 1 : 0); });
+    });
+}
+function geoSearchNominatim(q, seq) {
+  var ac = new AbortController(); setTimeout(function() { try { ac.abort(); } catch (e) {} }, 7000);
+  return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=ko&q=' + encodeURIComponent(q) + '&addressdetails=1', { signal: ac.signal })
+    .then(function(r) { return r.json(); })
+    .then(function(list) {
+      if (seq !== geoSeq) return [];
+      var seen = {};
+      return (list || []).map(function(x) {
+        var a = x.address || {};
+        var parts = [];
+        if (a.city) parts.push(a.city);
+        else if (a.county) parts.push(a.county);
+        else if (x.name) parts.push(x.name);
+        if (a.suburb || a.neighbourhood || a.quarter) parts.push(a.suburb || a.neighbourhood || a.quarter);
+        var nm = parts.filter(function(v, i, arr) { return v && arr.indexOf(v) === i; }).join(' ');
+        return { name: nm || x.display_name.split(',')[0], country: '대한민국', lat: parseFloat(x.lat), lon: parseFloat(x.lon) };
+      }).filter(function(p) { return p.name && isFinite(p.lat) && !seen[p.name] && (seen[p.name] = 1); });
+    }).catch(function() { return []; });
+}
+function geoShowResults(res, seq) {
+  if (seq !== geoSeq) return;
+  var KR = function(c) { return c === '대한민국' || c === 'South Korea'; };
+  var box = $('results');
+  lastResults = res;
+  box.innerHTML = '';
+  if (!res.length) { box.innerHTML = '<div class="sys">검색 결과가 없습니다. 다른 이름으로 시도해 주세요.</div>'; return; }
+  res.forEach(function(p) {
+    var b = document.createElement('button');
+    b.className = 'res';
+    b.innerHTML = esc(p.name) + (KR(p.country) ? '' : ' <small>(' + esc(p.country) + ')</small>') +
+      '<small>' + p.lat.toFixed(3) + ', ' + p.lon.toFixed(3) + '</small>';
+    b.addEventListener('click', function() {
+      applyRegion({ name: p.name, source: 'manual', lat: p.lat, lon: p.lon });
+    });
+    box.appendChild(b);
+  });
+}
+function applyRegion(p) {
+  try {
+    var saved = saveRegion(p.name, p.source || 'manual', p.lat, p.lon);
+    /* 다이얼로그에 즉시 반영 — 네이티브 반환값에 의존하지 않고 선택 지역을 직접 렌더 */
+    var el = $('cur');
+    if (el) {
+      var src = p.source || 'manual';
+      var srcLabel = src === 'gps' ? 'GPS 자동' : (src === 'manual' ? '수동 입력' : '빠른 선택');
+      var g = (typeof p.lat === 'number' && isFinite(p.lat)) ? toKmaGrid(p.lat, p.lon) : null;
+      el.innerHTML = '현재 적용: <b>' + esc(p.name) + '</b> <small>(' + srcLabel + ')</small>' +
+        (typeof p.lat === 'number' ? '<br><small>좌표 ' + p.lat.toFixed(3) + ', ' + p.lon.toFixed(3) +
+          (g ? ' · 격자 ' + g.nx + ', ' + g.ny : '') + '</small>' : '') +
+        '<br>날씨 위젯에 즉시 반영됩니다.';
+    }
+    try {
+      var chips = document.querySelectorAll('#cities .chip');
+      for (var i = 0; i < chips.length; i++) {
+        var c = chips[i];
+        c.className = 'chip' + (c.textContent.indexOf(String(p.name || '').split(' ')[0]) === 0 ? ' cur' : '');
+      }
+    } catch (e) {}
+    toast(saved ? '✅ ' + p.name + ' 날씨로 설정됐습니다' : '✅ ' + p.name + ' 반영됐습니다');
+    /* [포터블] 부모(메인 렌더러)에 지역 변경 통신 — 홈 날씨 위젯·저장·팝업 전부 즉시 갱신 */
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'bining-region-set', name: p.name, lat: p.lat, lon: p.lon, source: p.source || 'manual' }, '*'); } catch (e0) {}
+    /* [fix65-③] 위젯 즉시 갱신 + 1·2순위 재조회 트리거 (다중 타이밍 보장) */
+    try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e) {}
+    setTimeout(function() {
+      try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e) {}
+      renderWeatherCard();
+    }, 700);
+  } catch (e) { toast('설정 저장에 실패했습니다'); }
+}
+
+/* ===== 지역 검색 (Open-Meteo Geocoding — Euniverse 방식, 한국 우선) ===== */
+var geoTimer = null, geoSeq = 0, lastResults = [];
+function search(q) {
+  try {
+    q = (q || '').trim();
+    if (q.length < 2) { $('results').innerHTML = ''; lastResults = []; return; }
+    var box = $('results');
+    box.innerHTML = '<div class="sys">검색 중…</div>';
+    var seq = ++geoSeq;
+    geoSearchOpenMeteo(q, seq).then(function(res) {
+      if (res && res.length) { geoShowResults(res, seq); return; }
+      /* Open-Meteo에 없는 한국 세부 지역 → Nominatim 폴백 (시흥시 신천동 등) */
+      return geoSearchNominatim(q, seq).then(function(res2) {
+        geoShowResults(res2 || [], seq);
+      });
+    }).catch(function() {
+      if (seq !== geoSeq) return;
+      box.innerHTML = '<div class="sys">검색에 실패했습니다. 네트워크 상태를 확인해 주세요.</div>';
+    });
+  } catch (e) { toast('검색 중 오류가 발생했습니다'); }
+}
+
+try {
+  var q = $('q');
+  ['click','touchend'].forEach(function(ev) {
+    q.addEventListener(ev, function() {
+      try { q.focus({preventScroll: true}); } catch (e) {}
+    }, {passive: true});
+  });
+  q.addEventListener('input', function(e) {
+    clearTimeout(geoTimer);
+    geoTimer = setTimeout(function() { search(q.value); }, 450);
+  });
+  q.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(geoTimer); search(q.value); } });
+  $('go').addEventListener('click', function() { clearTimeout(geoTimer); search(q.value); });
+} catch (e) {}
+
+/* ===== [fix65-②] GPS 3단계 폴백 — 실내·단말기 환경 포함 =====
+   1단계: 고정밀 GPS  (enableHighAccuracy:true,  timeout:5000,  maximumAge:60000)
+   2단계: 네트워크 위치 (enableHighAccuracy:false, timeout:10000, maximumAge:300000)
+   3단계: 네이티브 브리지 locateGps() — LocationManager getLastKnownLocation 폴백 */
+function gpsStepsShow(msg) {
+  try {
+    var el = $('gpsSteps'); if (!el) return;
+    el.style.display = 'block';
+    el.textContent = (el.textContent ? el.textContent + '\n' : '') + msg;
+  } catch (e) {}
+}
+function gpsStepsReset() {
+  try { var el = $('gpsSteps'); if (el) { el.style.display = 'none'; el.textContent = ''; } } catch (e) {}
+}
+function gpsApplyCoords(la, lo, stageLabel) {
+  gpsStepsShow('✅ ' + stageLabel + ' 위치 획득: ' + la.toFixed(4) + ', ' + lo.toFixed(4));
+  var ac = new AbortController(); setTimeout(function() { try { ac.abort(); } catch (e) {} }, 7000);
+  fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + la + '&longitude=' + lo + '&localityLanguage=ko', { signal: ac.signal })
+    .then(function(r) { return r.json(); })
+    .then(function(j) {
+      /* 시/구/동 형태 지역명 조립 */
+      var parts = [];
+      if (j.principalSubdivision) parts.push(j.principalSubdivision);
+      if (j.city && j.city !== j.principalSubdivision) parts.push(j.city);
+      if (j.locality && j.locality !== j.city) parts.push(j.locality);
+      var label = parts.filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(' ') || '현재 위치';
+      gpsStepsShow('📍 역지오코딩: ' + label);
+      gpsStepsResetSoon();
+      applyRegion({ name: label, source: 'gps', lat: la, lon: lo });
+    })
+    .catch(function() {
+      gpsStepsResetSoon();
+      applyRegion({ name: '현재 위치', source: 'gps', lat: la, lon: lo });
+    });
+}
+function gpsStepsResetSoon() { setTimeout(gpsStepsReset, 2500); }
+function gpsStage3() {
+  /* [fix66-2] 3단계: 네이티브 LocationManager(마지막 확인 위치) → 저장 좌표 폴백 */
+  gpsStepsShow('3️⃣ 마지막 확인 위치(네이티브)로 시도합니다');
+  var native = false;
+  try { if (window.Bining && window.Bining.locateGps) { window.Bining.locateGps(); native = true; } } catch (e0) {}
+  /* 네이티브 성공 여부와 무관하게 저장 지역 확인 — 실패 시 유지·안내 */
+  var cur = null;
+  try { cur = window.Bining && window.Bining.getWeather ? JSON.parse(window.Bining.getWeather()) : null; } catch (e) {}
+  if (!cur || !cur.name) { try { cur = JSON.parse(localStorage.getItem('bining_weather_loc') || 'null'); } catch (e) {} }
+  if (native) {
+    /* 네이티브 결과 대기 — 성공하면 saveRegion이 지역 저장+위젯 갱신+토스트 처리 */
+    gpsStepsShow(cur && cur.name ? ('ℹ️ 진행 중… (현재 저장 지역: ' + cur.name + ')') : 'ℹ️ 진행 중…');
+    gpsStepsResetSoon();
+  } else {
+    gpsStepsShow(cur && cur.name ? ('ℹ️ 마지막 저장 지역 유지: ' + cur.name) : '❌ GPS 위치를 가져올 수 없습니다 — 지역을 직접 검색해 주세요');
+    gpsStepsResetSoon();
+    if (cur && cur.name) {
+      /* 저장 지역으로 위젯 갱신 보장 */
+      try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e1) {}
+    } else {
+      toast('GPS 위치를 가져올 수 없습니다 — 지역을 직접 검색해 주세요');
+    }
+  }
+}
+function gpsStage2() {
+  /* 2단계: Wi-Fi·기지국 기반 네트워크 위치 */
+  gpsStepsShow('2️⃣ 고정밀 GPS 실패 — Wi-Fi·기지국 기반 네트워크 위치로 시도합니다');
+  navigator.geolocation.getCurrentPosition(function(p) {
+    gpsApplyCoords(p.coords.latitude, p.coords.longitude, '2단계(네트워크)');
+  }, function(err2) {
+    var denied2 = err2 && err2.code === 1;
+    gpsStepsShow('⚠️ 2단계 실패: ' + (denied2 ? '권한 거부' : '시간 초과'));
+    if (denied2) toast('위치 권한이 필요합니다 — 권한 창에서 허용해 주세요');
+    gpsStage3();
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+}
+function gpsLocate() {
+  gpsStepsReset();
+  try {
+    if (!navigator.geolocation || !navigator.geolocation.getCurrentPosition) {
+      gpsStepsShow('ℹ️ 이 브라우저는 위치 API 미지원 — 네이티브 폴백으로 시도합니다');
+      gpsStage3();
+      return;
+    }
+    toast('📡 GPS 위치를 확인하는 중…');
+    gpsStepsShow('1️⃣ 고정밀 GPS 위치 요청 중 (최대 5초)');
+    navigator.geolocation.getCurrentPosition(function(p) {
+      gpsApplyCoords(p.coords.latitude, p.coords.longitude, '1단계(고정밀 GPS)');
+    }, function(err) {
+      var denied = err && err.code === 1;
+      gpsStepsShow('⚠️ 1단계 실패: ' + (denied ? '권한 거부' : (err && err.code === 2) ? '위치 사용 불가(실내 등)' : '시간 초과'));
+      if (denied) toast('위치 권한을 허용해 주세요 — 권한 창이 뜨면 허용을 눌러주세요');
+      gpsStage2();
+    }, { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 });
+  } catch (e) { gpsStage3(); }
+}
+try {
+  $('gps').addEventListener('click', gpsLocate);
+} catch (e) {}
+
+/* ===== [fix65-①] 기상청 API 사용 — 박스형 토글 카드 ===== */
+function kmaRead() {
+  var v = null;
+  try { if (window.Bining && window.Bining.getKma) v = String(window.Bining.getKma()); } catch (e) {}
+  if (v === null || v === '') { try { v = localStorage.getItem('bining_use_kma'); } catch (e) {} }
+  return !(v === '0' || v === 'false' || v === 'off');
+}
+function refreshKma() {
+  var on = kmaRead();
+  var T = window.__T || null;
+  var t = function(k, ko) { try { return T && T[k] ? T[k] : ko; } catch (e) { return ko; } };
+  var sw = $('kma'), badge = $('kmaBadge'), sub = $('kmaSub');
+  if (sw) {
+    sw.className = 'kma-switch' + (on ? ' on' : '');
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+  if (badge) {
+    badge.textContent = on ? 'ON' : 'OFF';
+    badge.className = 'kma-badge ' + (on ? 'on' : 'off');
+  }
+  if (sub) {
+    sub.innerHTML = on
+      ? t('kmaRankOn', 'ON: <b>기상청 1순위</b> · Open-Meteo 2순위')
+      : t('kmaRankOff', 'OFF: <b>Open-Meteo 1순위</b> · 기상청 2순위');
+  }
+  return on;
+}
+function kmaToggle() {
+  var on = !kmaRead();
+  var ok = false;
+  try { if (window.Bining && window.Bining.setKma) { window.Bining.setKma(on ? '1' : '0'); ok = true; } } catch (e) {}
+  try { localStorage.setItem('bining_use_kma', on ? '1' : '0'); } catch (e) {}
+  refreshKma();
+  toast(on ? '기상청(KMA) API 기준으로 설정했습니다' : 'Open-Meteo 기준으로 설정했습니다');
+  /* [fix65-①] 전환 즉시 저장 + 1·2순위 날씨 재조회 */
+  try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e) {}
+  renderWeatherCard();
+  setTimeout(renderWeatherCard, 800);
+}
+try {
+  $('kma').addEventListener('click', function(ev) {
+    try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+    kmaToggle();
+  });
+} catch (e) {}
+
+/* [fix65] 원래 코드의 대형 try 래퍼 재개 — 아래 fmtTime~diagBtn 전체를 감싸고
+   마지막 "} catch (e) {}"와 짝을 이룬다 */
+try {
+  /* ===== [fix62] 현재 날씨 카드 — 위젯 캐시 스냅샷 렌더 (네트워크 없음) ===== */
+  function fmtTime(ms) {
+    try {
+      if (!ms || ms <= 0) return null;
+      var d = new Date(Number(ms));
+      function p(x) { return (x < 10 ? '0' : '') + x; }
+      return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch (e) { return null; }
+  }
+  function renderWeatherCard() {
+    try {
+      var card = $('wcard'); if (!card) return;
+      var s = null;
+      try { if (window.Bining && window.Bining.getWeatherSnapshot) s = JSON.parse(window.Bining.getWeatherSnapshot()); } catch (e0) {}
+      if (!s) { card.style.display = 'none'; return; }
+      var T = window.__T || null;
+      var t = function(k, ko) { try { return T && T[k] ? T[k] : ko; } catch (e) { return ko; } };
+      if (!s.temp && !s.icon) { card.style.display = 'none'; return; }
+      var when = fmtTime(s.fetchedAt);
+      card.style.display = 'block';
+      card.innerHTML =
+        '<b>' + t('cardNow', '현재 날씨') + '</b> ' + esc(s.icon || '') + ' <b>' + esc(s.temp || '') + '</b>' +
+        (s.loc ? '<br><small>' + t('cardLoc', '지역') + ': ' + esc(s.loc) + '</small>' : '') +
+        '<br><small>' + t('cardEngine', '데이터 출처') + ': ' + esc(s.engine || '') +
+        (when ? ' · ' + t('cardUpdated', '마지막 갱신') + ' ' + when : '') + '</small>';
+    } catch (e) {}
+  }
+  /* ===== [fix61] 개인 기상청 API 키 아코디언 ===== */
+  function kmaKeyRead() {
+    var v = '';
+    try { if (window.Bining && window.Bining.getKmaKey) v = String(window.Bining.getKmaKey() || ''); } catch (e) {}
+    if (v === '') { try { v = localStorage.getItem('bining_kma_key') || ''; } catch (e) {} }
+    return v;
+  }
+  function kmaKeyLabel(on) {
+    var b = $('kmaKeyToggle'); if (!b) return;
+    var T = window.__T || null;
+    var t = function(k, ko) { try { return T && T[k] ? T[k] : ko; } catch (e) { return ko; } };
+    b.textContent = t('keyToggle', '🔑 개인 기상청 API 키 설정') + ' ' + (on ? '▾' : '(·)');
+  }
+  try {
+    $('kmaKeyToggle').addEventListener('click', function() {
+      var box = $('kmaKeyBox');
+      var open = box.style.display !== 'none';
+      box.style.display = open ? 'none' : 'block';
+      if (!open) {
+        var v = kmaKeyRead();
+        if ($('kmaKey')) $('kmaKey').value = v;
+        kmaKeyLabel(true);
+      } else { kmaKeyLabel(false); }
+    });
+    $('kmaKeySave').addEventListener('click', function() {
+      try {
+        /* [fix65-⑥] trim으로 앞뒤 공백·줄바꿈 제거 후 빈 문자열 여부만 검사 */
+        var v = ($('kmaKey').value || '').trim();
+        try { if (window.Bining && window.Bining.setKmaKey) window.Bining.setKmaKey(v); } catch (e1) {}
+        try { localStorage.setItem('bining_kma_key', v); } catch (e2) {}
+        /* 값이 있으면 성공 안내 (실패 알림 없음) */
+        if (v) {
+          toast('개인 기상청 API 키를 저장했습니다');
+        } else {
+          toast('내장 키로 초기화했습니다');
+        }
+        try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e3) {}
+        renderWeatherCard();
+        setTimeout(renderWeatherCard, 800);
+      } catch (e) { toast('키 저장 중 오류가 발생했습니다'); }
+    });
+    $('kmaKeyReset').addEventListener('click', function() {
+      try {
+        var ok = false;
+        try { if (window.Bining && window.Bining.setKmaKey) { window.Bining.setKmaKey(''); ok = true; } } catch (e1) {}
+        try { localStorage.removeItem('bining_kma_key'); } catch (e2) {}
+        if ($('kmaKey')) $('kmaKey').value = '';
+        toast(ok ? '내장 기상청 API 키로 초기화했습니다' : '⚠️ 초기화에 실패했습니다 — 다시 시도해 주세요');
+        try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e3) {}
+        renderWeatherCard();
+      } catch (e) { toast('초기화 중 오류가 발생했습니다'); }
+    });
+  } catch (e) {}
+  $('reset').addEventListener('click', function() {
+    clearRegion();
+    try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e) {}
+    refreshCurrent();
+    toast('기본(GPS 자동)으로 되돌렸습니다');
+  });
+  /* [이중 닫기 해소] Electron 대화상자(iframe) 안에서는 닫기 바 숨김 — 바깥 ✕ 닫기 1개만.
+     브리지(window.Bining.closeDialog, 원본 Android 웹뷰)가 있거나 iframe으로 삽입된 경우 숨김. */
+  try {
+    var inIframe = (window.parent && window.parent !== window);
+    if (!inIframe) document.getElementById('closebar').style.display = 'flex';   // 단독 실행(원본 웹뷰)에서만 표시
+  } catch (e) {}
+  /* [fix65-⑤] 닫기: 하단 고정 바 — 창 닫기 + 메인 위젯 갱신 */
+  $('close').addEventListener('click', function() {
+    try { if (window.Bining && window.Bining.refreshWidget) window.Bining.refreshWidget(); } catch (e0) {}
+    try { if (window.Bining && window.Bining.closeDialog) { window.Bining.closeDialog(); return; } } catch (e) {}
+    try { history.back(); } catch (e2) {}
+  });
+  /* [fix10i] 진단 도구 */
+  try {
+    $('diagBtn').addEventListener('click', function() {
+      var box = $('diagbox');
+      var txt = '(브리지 없음 — 이 화면은 진단 정보를 읽을 수 없습니다)';
+      try { if (window.Bining && window.Bining.getDiag) txt = String(window.Bining.getDiag()); } catch (e1) {}
+      box.textContent = txt || '(기록 없음)';
+      box.style.display = 'block';
+      box.scrollTop = box.scrollHeight;
+    });
+  } catch (e) {}
+} catch (e) {}
+
+/* [fix59] 열릴 때 자동 포커스/자동 키보드를 띄우지 않는다 — 키보드가 화면 절반을
+   가려 세로 스크롤이 막힌 것처럼 보이는 문제 방지. 검색창을 탭하면
+   fwFocusBoost가 포커스를 준다. */
+
+refreshCurrent();
+refreshKma();
+renderWeatherCard();
+setTimeout(renderWeatherCard, 600);
+</script>
+
+<script id="fwFocusBoost">
+(function(){
+  function boost(){
+    var inp = document.querySelector('.region-search input, #regionInput, input[type=text], input[type=search], input:not([type])');
+    if(!inp || inp.dataset.fw) return;
+    inp.dataset.fw = '1';
+    inp.setAttribute('autocomplete','off');
+    inp.setAttribute('inputmode','search');
+    ['click','touchend'].forEach(function(ev){
+      inp.addEventListener(ev, function(){
+        var el = this;
+        setTimeout(function(){ el.focus({preventScroll:true}); }, 0);
+      }, {passive:false});
+    });
+  }
+  if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', boost); } else { boost(); }
+})();
+</script>
+<script id="fwI18n">
+/* ===== [fix57] 4개 언어(한국어/영어/중국어/일본어) 지원 — Bining/비닝 ===== */
+(function(){
+  var LANG = 'ko';
+  try { if (window.Bining && window.Bining.getLang) LANG = String(window.Bining.getLang() || 'ko'); } catch (e) {}
+  if (LANG !== 'ko' && LANG !== 'en' && LANG !== 'zh' && LANG !== 'ja') LANG = 'ko';
+
+  var T = {
+    ko: { title:'Bining 날씨 지역 설정', cur:'현재 지역을 확인하는 중…', diagT:'🔧 진단 도구 (DIAG 빌드)',
+      diagBtn:'🧾 진단 로그 보기', logCopy:'',
+      cities:'📍 주요 도시 바로 선택', search:'🔍 지역 검색', ph:'예: 시흥시 신천동', go:'🔍 조회',
+      gps:'📡 현재 GPS 위치로 자동 설정', kma:'🛰 기상청 API 사용', reset:'↺ 기본(GPS 자동)으로 되돌리기',
+      close:'✕ 닫기', sys:'날씨 데이터: 기상청(KMA) + Open-Meteo 병렬 연동 · 지역검색: Open-Meteo Geocoding / Nominatim',
+      curApplied:'현재 적용', gpsAuto:'GPS 자동', manual:'수동 입력', preset:'빠른 선택', coords:'좌표',
+      reflected:'날씨 위젯에 즉시 반영됩니다.', noRegion:'저장된 지역이 없으면 GPS로 자동 설정됩니다.',
+      searching:'검색 중…', noResults:'검색 결과가 없습니다. 다른 이름으로 시도해 주세요.',
+      searchFail:'검색에 실패했습니다. 네트워크 상태를 확인해 주세요.',
+      errPre:'오류: ', asyncErr:'비동기 오류: ',
+      setOk:' 날씨로 설정됐습니다', setPartial:' 반영됐지만 앱 연동 저장 실패 — 다시 시도해 주세요',
+      setFail:'설정 저장에 실패했습니다', toastGps:'📡 GPS 위치를 확인하는 중…',
+      gpsOff:'이 기기에서 GPS를 사용할 수 없습니다', gpsNo:'GPS 위치를 가져올 수 없습니다 — 지역을 직접 검색해 주세요',
+      gpsFail:'GPS를 사용할 수 없습니다 — 지역을 직접 검색해 주세요', here:'현재 위치',
+      kmaOn:'기상청(KMA) API 기준으로 설정했습니다', kmaOff:'Open-Meteo 기준으로 설정했습니다',
+      kmaSaveFail:'⚠️ 저장에 실패했습니다 — 다시 시도해 주세요', resetDone:'기본(GPS 자동)으로 되돌렸습니다',
+      searchErr:'검색 중 오류가 발생했습니다', cardNow:'현재 날씨', cardLoc:'지역', cardEngine:'데이터 출처', cardUpdated:'마지막 갱신', kmaRankOn:'ON: <b>기상청 1순위</b> · Open-Meteo 2순위', kmaRankOff:'OFF: <b>Open-Meteo 1순위</b> · 기상청 2순위', keyToggle:'🔑 개인 기상청 API 키 설정', keyPh:'기상청 단기예보 서비스키(serviceKey)', keySave:'💾 저장·적용', keyReset:'↺ 내장 키로 초기화', keyNote:'입력하지 않으면 내장 기상청 API 키를 그대로 사용합니다.', keySaved:'개인 기상청 API 키를 저장했습니다', keySavedBuiltin:'내장 키로 초기화했습니다', keyFail:'⚠️ 저장에 실패했습니다 — 다시 시도해 주세요', keyErr:'키 저장 중 오류가 발생했습니다', keyResetDone:'내장 기상청 API 키로 초기화했습니다', keyResetFail:'⚠️ 초기화에 실패했습니다 — 다시 시도해 주세요', keyResetErr:'초기화 중 오류가 발생했습니다', },
+    en: { title:'Bining Weather Region Settings', cur:'Checking current region…', diagT:'🔧 Diagnostics (DIAG build)',
+      diagBtn:'🧾 View diagnostic log', logCopy:'',
+      cities:'📍 Major cities — quick pick', search:'🔍 Region search', ph:'e.g. Seoul, Busan', go:'🔍 Search',
+      gps:'📡 Set automatically via current GPS', kma:'🛰 Korea Meteorological Administration API', reset:'↺ Reset to default (auto GPS)',
+      close:'✕ Close', sys:'Weather data: KMA + Open-Meteo in parallel · Region search: Open-Meteo Geocoding / Nominatim',
+      curApplied:'Currently applied', gpsAuto:'Auto GPS', manual:'Manual input', preset:'Quick pick', coords:'Coordinates',
+      reflected:'Applied to the weather widget immediately.', noRegion:'If no region is saved, GPS sets it automatically.',
+      searching:'Searching…', noResults:'No results found. Please try another name.',
+      searchFail:'Search failed. Please check your network connection.',
+      errPre:'Error: ', asyncErr:'Async error: ',
+      setOk:' set as your weather region', setPartial:' applied, but app sync failed — please try again',
+      setFail:'Failed to save settings', toastGps:'📡 Checking GPS location…',
+      gpsOff:'GPS is not available on this device', gpsNo:'Could not get GPS location — please search a region manually',
+      gpsFail:'GPS unavailable — please search a region manually', here:'Current location',
+      kmaOn:'Now using the KMA (Korea Meteorological Administration) API', kmaOff:'Now using Open-Meteo',
+      kmaSaveFail:'⚠️ Save failed — please try again', resetDone:'Reset to default (auto GPS)',
+      searchErr:'An error occurred while searching', cardNow:'Current weather', cardLoc:'Region', cardEngine:'Data source', cardUpdated:'Last updated', kmaRankOn:'ON: <b>KMA 1st</b> · Open-Meteo 2nd', kmaRankOff:'OFF: <b>Open-Meteo 1st</b> · KMA 2nd', keyToggle:'🔑 Personal KMA API key settings', keyPh:'KMA VilageFcst serviceKey', keySave:'💾 Save & apply', keyReset:'↺ Reset to built-in key', keyNote:'If left empty, the built-in KMA API key is used as-is.', keySaved:'Personal KMA API key saved', keySavedBuiltin:'Reset to the built-in key', keyFail:'⚠️ Save failed — please try again', keyErr:'An error occurred while saving the key', keyResetDone:'Reset to the built-in KMA API key', keyResetFail:'⚠️ Reset failed — please try again', keyResetErr:'An error occurred while resetting', },
+    zh: { title:'Bining 天气地区设置', cur:'正在确认当前地区…', diagT:'🔧 诊断工具 (DIAG 版本)',
+      diagBtn:'🧾 查看诊断日志', logCopy:'',
+      cities:'📍 主要城市快速选择', search:'🔍 地区搜索', ph:'例如: 首尔、釜山', go:'🔍 查询',
+      gps:'📡 使用当前 GPS 自动设置', kma:'🛰 韩国气象厅 API', reset:'↺ 恢复默认（自动 GPS）',
+      close:'✕ 关闭', sys:'天气数据: 韩国气象厅(KMA) + Open-Meteo 并行联动 · 地区搜索: Open-Meteo Geocoding / Nominatim',
+      curApplied:'当前应用', gpsAuto:'自动 GPS', manual:'手动输入', preset:'快速选择', coords:'坐标',
+      reflected:'立即反映到天气小部件。', noRegion:'未保存地区时将自动使用 GPS。',
+      searching:'搜索中…', noResults:'未找到搜索结果。请尝试其他名称。',
+      searchFail:'搜索失败。请检查网络状态。',
+      errPre:'错误: ', asyncErr:'异步错误: ',
+      setOk:' 已设置为天气地区', setPartial:' 已应用，但应用联动保存失败 — 请重试',
+      setFail:'设置保存失败', toastGps:'📡 正在确认 GPS 位置…',
+      gpsOff:'此设备无法使用 GPS', gpsNo:'无法获取 GPS 位置 — 请直接搜索地区',
+      gpsFail:'GPS 不可用 — 请直接搜索地区', here:'当前位置',
+      kmaOn:'已设置为韩国气象厅(KMA) API 基准', kmaOff:'已设置为 Open-Meteo 基准',
+      kmaSaveFail:'⚠️ 保存失败 — 请重试', resetDone:'已恢复默认（自动 GPS）',
+      searchErr:'搜索过程中出现错误', cardNow:'当前天气', cardLoc:'地区', cardEngine:'数据来源', cardUpdated:'最后更新', kmaRankOn:'ON: <b>气象厅 1st</b> · Open-Meteo 2nd', kmaRankOff:'OFF: <b>Open-Meteo 1st</b> · 气象厅 2nd', keyToggle:'🔑 个人气象厅 API 密钥设置', keyPh:'气象厅短期预报服务密钥(serviceKey)', keySave:'💾 保存·应用', keyReset:'↺ 恢复内置密钥', keyNote:'不输入时将直接使用内置的气象厅 API 密钥。', keySaved:'已保存个人气象厅 API 密钥', keySavedBuiltin:'已恢复为内置密钥', keyFail:'⚠️ 保存失败 — 请重试', keyErr:'保存密钥时出现错误', keyResetDone:'已恢复为内置气象厅 API 密钥', keyResetFail:'⚠️ 恢复失败 — 请重试', keyResetErr:'恢复时出现错误', },
+    ja: { title:'Bining 天気の地域設定', cur:'現在の地域を確認しています…', diagT:'🔧 診断ツール (DIAG ビルド)',
+      diagBtn:'🧾 診断ログを見る', logCopy:'',
+      cities:'📍 主要都市をワンタップで選択', search:'🔍 地域検索', ph:'例: ソウル、釜山', go:'🔍 検索',
+      gps:'📡 現在の GPS 位置で自動設定', kma:'🛰 韓国気象庁 API', reset:'↺ 初期設定（GPS 自動）に戻す',
+      close:'✕ 閉じる', sys:'天気データ: 韓国気象庁(KMA) + Open-Meteo 並行連携 · 地域検索: Open-Meteo Geocoding / Nominatim',
+      curApplied:'現在の設定', gpsAuto:'GPS 自動', manual:'手動入力', preset:'クイック選択', coords:'座標',
+      reflected:'天気ウィジェットに即時反映されます。', noRegion:'保存された地域がない場合は GPS で自動設定されます。',
+      searching:'検索中…', noResults:'検索結果がありません。別の名前でお試しください。',
+      searchFail:'検索に失敗しました。ネットワーク状態を確認してください。',
+      errPre:'エラー: ', asyncErr:'非同期エラー: ',
+      setOk:' の天気に設定しました', setPartial:' は反映されましたが、アプリ連携の保存に失敗 — 再試行してください',
+      setFail:'設定の保存に失敗しました', toastGps:'📡 GPS 位置を確認しています…',
+      gpsOff:'この端末では GPS を使用できません', gpsNo:'GPS 位置を取得できません — 地域を直接検索してください',
+      gpsFail:'GPS を利用できません — 地域を直接検索してください', here:'現在地',
+      kmaOn:'韓国気象庁(KMA) API 基準に設定しました', kmaOff:'Open-Meteo 基準に設定しました',
+      kmaSaveFail:'⚠️ 保存に失敗しました — 再試行してください', resetDone:'初期設定（GPS 自動）に戻しました',
+      searchErr:'検索中にエラーが発生しました', cardNow:'現在の天気', cardLoc:'地域', cardEngine:'データ提供元', cardUpdated:'最終更新', kmaRankOn:'ON: <b>気象庁 1st</b> · Open-Meteo 2nd', kmaRankOff:'OFF: <b>Open-Meteo 1st</b> · 気象庁 2nd', keyToggle:'🔑 個人気象庁 API キー設定', keyPh:'気象庁短期予報サービスキー(serviceKey)', keySave:'💾 保存・適用', keyReset:'↺ 内蔵キーに戻す', keyNote:'入力しない場合は内蔵の気象庁 API キーをそのまま使用します。', keySaved:'個人気象庁 API キーを保存しました', keySavedBuiltin:'内蔵キーに戻しました', keyFail:'⚠️ 保存に失敗しました — 再試行してください', keyErr:'キーの保存中にエラーが発生しました', keyResetDone:'内蔵気象庁 API キーに戻しました', keyResetFail:'⚠️ リセットに失敗しました — 再試行してください', keyResetErr:'リセット中にエラーが発生しました', }
+  };
+  var t = T[LANG];
+
+  function $(id){ try { return document.getElementById(id); } catch (e) { return null; } }
+
+  /* DOM 정적 문구 치환 */
+  function applyDom(){
+    try {
+      var h1 = document.querySelector('h1'); if (h1) h1.textContent = t.title;
+      if ($('cur') && !$('cur').dataset.applied) { $('cur').textContent = t.cur; $('cur').dataset.applied = '1'; }
+      var secs = document.querySelectorAll('.section-title');
+      if (secs.length >= 3) { secs[0].textContent = t.diagT; secs[1].textContent = t.cities; secs[2].textContent = t.search; }
+      if ($('diagBtn')) $('diagBtn').textContent = t.diagBtn;
+      var sysAfter = document.querySelectorAll('.status');
+      if (sysAfter.length >= 2) sysAfter[1].textContent = t.logCopy;
+      if ($('q')) $('q').placeholder = t.ph;
+      if ($('go')) $('go').textContent = t.go;
+      if ($('gps')) $('gps').textContent = t.gps;
+      /* [fix65-①] 토글 카드 UI — 스위치 상태는 refreshKma()가 갱신 */
+      if ($('kma')) { try { refreshKma(); } catch (ek) {} }
+      if ($('reset')) $('reset').textContent = t.reset;
+      if ($('kmaKeyToggle')) { var kb = $('kmaKeyBox'); kmaKeyLabel(kb && kb.style.display !== 'none'); }
+      if ($('kmaKey')) $('kmaKey').placeholder = t.keyPh;
+      if ($('kmaKeySave')) $('kmaKeySave').textContent = t.keySave;
+      if ($('kmaKeyReset')) $('kmaKeyReset').textContent = t.keyReset;
+      if ($('close')) $('close').textContent = t.close;
+      var syss = document.querySelectorAll('.sys');
+      if (syss.length) syss[syss.length - 1].textContent = t.sys;
+    } catch (e) {}
+  }
+
+  /* 기존 함수들이 한국어 문자열을 하드코딩하므로, toast와 문구 생성을 오버라이드 */
+  window.__T = t; window.__LANG = LANG;
+  window.__origToast = window.toast || null;
+
+  applyDom();
+  /* refreshCurrent()가 이미 실행된 뒤라면 언어 적용 후 다시 렌더 */
+  try { if (typeof refreshCurrent === 'function') refreshCurrent(); } catch (e) {}
+  try { if (typeof refreshKma === 'function') refreshKma(); } catch (e) {}
+})();
+
+/* [포터블] 부모(메인 렌더러)로부터 저장 지역 수신 — 초기 '현재 적용' 표시 (고착 방지) */
+(function () {
+  try {
+    window.parent.postMessage({ type: 'bining-request-region' }, '*');
+  } catch (e) {}
+})();
+window.addEventListener('message', function (ev) {
+  try {
+    var d = ev.data || {};
+    if (d.type === 'bining-region' && d.region && d.region.name) {
+      var r = d.region;
+      var el = $('cur');
+      if (el) {
+        var src = r.source || 'manual';
+        var srcLabel = src === 'gps' ? 'GPS 자동' : (src === 'manual' ? '수동 입력' : '빠른 선택');
+        el.innerHTML = '현재 적용: <b>' + esc(r.name) + '</b> <small>(' + srcLabel + ')</small>' +
+          (isFinite(r.lat) ? '<br><small>좌표 ' + Number(r.lat).toFixed(3) + ', ' + Number(r.lon).toFixed(3) + '</small>' : '') +
+          '<br>날씨 위젯에 즉시 반영됩니다.';
+      }
+    }
+  } catch (e) {}
+});
+
+</script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>스케줄</title>
+<style>
+/* ── 노스크롤 정책: 스크롤바 완전 숨김 (내용은 휠/터치로 스크롤) ── */
+html { scrollbar-width: none; }
+::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+  :root{
+    --bg:#fff7fa; --card:#ffffff; --ink:#3a2a33; --sub:#8a6f7d;
+    --pink:#f27ba6; --pink-deep:#e0518a; --pink-soft:#ffe4ef;
+    --line:#f6dbe6; --bday:#ff8fab; --concert:#7db8f0; --drama:#b79cf0; --etc:#9dc88d;
+    --radius:16px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{background:var(--bg);color:var(--ink);
+    font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;}
+  body{padding:14px 14px 28px;}
+  /* ---------- 헤더 ---------- */
+  .hd{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px}
+  .hd h1{font-size:19px;letter-spacing:-.4px}
+  .hd .cnt{font-size:12px;color:var(--sub);background:var(--card);border:1px solid var(--line);
+    border-radius:999px;padding:5px 12px;white-space:nowrap}
+  /* ---------- D-Day 카드 섹션 ---------- */
+  .cards{display:flex;flex-direction:column;gap:10px;margin-bottom:20px}
+  .card{position:relative;display:flex;gap:12px;align-items:stretch;background:var(--card);
+    border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px;overflow:hidden;
+    text-decoration:none;color:inherit;box-shadow:0 1px 4px rgba(240,100,150,.06)}
+  .card .bar{position:absolute;left:0;top:0;bottom:0;width:5px}
+  .card.bday .bar{background:var(--bday)} .card.concert .bar{background:var(--concert)}
+  .card.drama .bar{background:var(--drama)} .card.etc .bar{background:var(--etc)}
+  .card .date{min-width:56px;text-align:center;background:var(--pink-soft);border-radius:12px;
+    padding:7px 4px;align-self:center}
+  .card .date .m{font-size:11px;color:var(--pink-deep);font-weight:700}
+  .card .date .d{font-size:22px;font-weight:800;line-height:1.1;color:var(--ink)}
+  .card .date .w{font-size:10px;color:var(--sub)}
+  .card .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;justify-content:center}
+  .card .ttl{font-size:15px;font-weight:700;line-height:1.3;word-break:keep-all}
+  .card .sub{font-size:12px;color:var(--sub);line-height:1.35;word-break:keep-all}
+  .card .tag{font-size:10px;color:var(--pink-deep);font-weight:700}
+  .card .dday{font-size:15px;font-weight:800;color:var(--pink-deep);align-self:center;
+    background:var(--pink-soft);padding:7px 10px;border-radius:10px;white-space:nowrap}
+  .card .dday.today{background:var(--pink-deep);color:#fff}
+  /* ---------- 캘린더 ---------- */
+  .cal{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 12px 16px;margin-bottom:14px}
+  .cal .nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .cal .nav .m{font-size:16px;font-weight:800;letter-spacing:-.3px}
+  .cal .nav button{border:0;background:var(--pink-soft);color:var(--pink-deep);font-size:17px;
+    width:34px;height:34px;border-radius:10px;font-weight:700;cursor:pointer}
+  .dow{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:4px}
+  .dow div{text-align:center;font-size:11px;color:var(--sub);font-weight:700;padding:3px 0}
+  .dow div.sun{color:#e0607e} .dow div.sat{color:#5d8fd6}
+  .cells{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .cell{aspect-ratio:1/0.92;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+    padding-top:3px;border-radius:9px;font-size:13px;position:relative;cursor:default}
+  .cell.out{color:#e3cdd8}
+  .cell.today{background:var(--pink);color:#fff;font-weight:800}
+  .cell.sel{outline:2px solid var(--pink-deep);outline-offset:-2px}
+  .dot{width:5px;height:5px;border-radius:50%;margin-top:2px}
+  .cell .dots{display:flex;gap:2px;margin-top:2px;flex-wrap:wrap;justify-content:center;max-width:100%}
+  .dot.bday{background:var(--bday)} .dot.concert{background:var(--concert)}
+  .dot.drama{background:var(--drama)} .dot.etc{background:var(--etc)}
+  /* ---------- 선택일 목록 ---------- */
+  .daylist{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+  .daylist .none{font-size:12px;color:var(--sub);text-align:center;padding:8px 0}
+  .evt{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-bottom:1px solid #faf0f5}
+  .evt:last-child{border-bottom:0}
+  .evt .bd{width:4px;border-radius:2px;align-self:stretch;min-height:26px}
+  .evt .tx{flex:1;min-width:0}
+  .evt .t{font-size:13px;font-weight:700;line-height:1.3;word-break:keep-all}
+  .evt .s{font-size:11px;color:var(--sub);line-height:1.3;word-break:keep-all}
+  .evt a{color:var(--pink-deep);font-size:11px;text-decoration:none;font-weight:700}
+  /* ---------- 상태 ---------- */
+  .loading{text-align:center;color:var(--sub);font-size:13px;padding:26px 0}
+  .loading .spin{display:inline-block;width:22px;height:22px;border:3px solid var(--pink-soft);
+    border-top-color:var(--pink);border-radius:50%;animation:sp 1s linear infinite;margin-bottom:8px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .err{font-size:12px;color:var(--sub);text-align:center;padding:10px}
+  .legend{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:0 0 12px}
+  .legend span{font-size:11px;color:var(--sub);display:flex;align-items:center;gap:4px}
+  .legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .refresh-note{font-size:10.5px;color:#c4a9b5;text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+  <div class="hd">
+    <h1>📅 스케줄</h1>
+    <div class="cnt" id="cnt">불러오는 중…</div>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="legend">
+    <span><i style="background:var(--bday)"></i>생일</span>
+    <span><i style="background:var(--concert)"></i>공연/팬미팅</span>
+    <span><i style="background:var(--drama)"></i>방송/드라마</span>
+    <span><i style="background:var(--etc)"></i>기타</span>
+  </div>
+
+  <div class="cal">
+    <div class="nav">
+      <button id="prev">‹</button>
+      <div class="m" id="ym"></div>
+      <button id="next">›</button>
+    </div>
+    <div class="dow">
+      <div class="sun">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div>
+    </div>
+    <div class="cells" id="cells"></div>
+    <div class="daylist" id="daylist"></div>
+  </div>
+  <div class="refresh-note">Apps Script(.gs) 게시판 연동 · 시트에서 일정을 추가하면 자동 반영 · 새로고침은 앱 재시작</div>
+
+<script>
+'use strict';
+var SHEET_ID = '1jlFVjZbiRodUWxuZnyfVcpRCKafQiLayVCQBQkhEaF4';
+var GS_URL = 'https://script.google.com/macros/s/AKfycbwuh2yjNITk9zn8jGa1UB3GqEt1c8LXVFFq-pKeJxs_paw30LCJHjglW2pQ3KjE4YA_/exec';
+var SRC_LABEL = '';
+var events = [];          // {y,m,d,cat,t,s,href}
+var cur = new Date();     // calendar cursor (year, month)
+var sel = null;           // selected date 'YYYY-MM-DD'
+
+/* ---------- Apps Script (.gs) 우선 — schedule.gs ---------- */
+function fetchGs(){
+  return new Promise(function(resolve, reject){
+    var cb = 'gsCb_' + Date.now();
+    var done = false;
+    var sc = document.createElement('script');
+    function cleanup(){ done = true; try{ delete window[cb]; }catch(e){ window[cb] = undefined; }
+      if (sc.parentNode) sc.parentNode.removeChild(sc); }
+    window[cb] = function(d){ if (!done){ cleanup(); resolve(d); } };
+    sc.onerror = function(){ if (!done){ cleanup(); reject(new Error('gs fail')); } };
+    sc.src = GS_URL + '?format=jsonp&callback=' + cb + '&section=schedule';
+    document.head.appendChild(sc);
+    setTimeout(function(){ if (!done){ cleanup(); reject(new Error('timeout')); } }, 8000);
+  });
+}
+function parseGs(d){
+  var items = (d && d.items) || [];
+  var rows = [];
+  items.forEach(function(it){
+    var pd = parseYmd(it.date || '');
+    if (!pd) return;
+    rows.push([it.date, it.title || '', it.sub || '', it.cat || 'etc', it.href || '']);
+  });
+  /* .gs는 열 순서가 이미 날짜|제목|부제|분류|링크 로 고정 — cols는 고정 라벨 */
+  return { cols: ['날짜','제목','부제','분류','링크'], rows: rows };
+}
+
+/* ---------- GViz JSONP (file://에서도 동작) ---------- */
+function fetchSheet(){
+  return new Promise(function(resolve, reject){
+    var cb = 'schedCb_' + Date.now();
+    var done = false;
+    var sc = document.createElement('script');
+    function cleanup(){ done = true; try{ delete window[cb]; }catch(e){ window[cb] = undefined; }
+      if (sc.parentNode) sc.parentNode.removeChild(sc); }
+    window[cb] = function(d){ if (!done){ cleanup(); resolve(d); } };
+    try {
+      window.google = window.google || {};
+      window.google.visualization = window.google.visualization || {};
+      window.google.visualization.Query = window.google.visualization.Query || {};
+      window.google.visualization.Query.setResponse = function(d){ if (!done){ cleanup(); resolve(d); } };
+    } catch(e){}
+    sc.onerror = function(){ if (!done){ cleanup(); reject(new Error('sheet fail')); } };
+    sc.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+             '/gviz/tq?tqx=out:json;responseHandler:' + cb + '&sheet=SCHEDULE&headers=0';
+    document.head.appendChild(sc);
+    setTimeout(function(){ if (!done){ cleanup(); reject(new Error('timeout')); } }, 9000);
+  });
+}
+
+function parseGviz(d){
+  var t = (d && d.table) || {};
+  var rows = [];
+  ((t.rows) || []).forEach(function(r){
+    var cells = [];
+    ((r && r.c) || []).forEach(function(c){
+      if (!c) { cells.push(''); return; }
+      if (c.v !== undefined && c.v !== null) { cells.push(String(c.v)); return; }
+      if (c.f !== undefined && c.f !== null) { cells.push(String(c.f)); return; }
+      cells.push('');
+    });
+    rows.push(cells);
+  });
+  var labels = ((t.cols) || []).map(function(c){ return (c && c.label) || ''; });
+  return { cols: labels, rows: rows };
+}
+
+function parseYmd(s){
+  var m = /(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})/.exec(String(s || ''));
+  if (!m) return null;
+  var y = +m[1], mo = +m[2], da = +m[3];
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+  return { y: y, m: mo, d: da };
+}
+
+/* ---------- 렌더 ---------- */
+var CATS = ['bday','concert','drama','etc'];
+var WD = ['일','월','화','수','목','금','토'];
+
+function ddayOf(y, m, d){
+  var today = new Date(); today.setHours(0,0,0,0);
+  var t = new Date(y, m-1, d);
+  var diff = Math.round((t - today) / 864e5);
+  return diff;
+}
+function ddayText(n){
+  if (n === 0) return 'D-DAY';
+  if (n > 0) return 'D-' + n;
+  return 'D+' + (-n);
+}
+
+function renderCards(){
+  var wrap = document.getElementById('cards');
+  var list = events.slice().sort(function(a,b){
+    return ddayOf(a.y,a.m,a.d) - ddayOf(b.y,b.m,b.d);
+  });
+  // 다가오는 일정 위주: 지난 일정은 최대 1개만, 앞으로의 일정은 최대 6개
+  // 미래 일정이 하나도 없으면 최근 지난 일정 최대 5개를 보여준다(빈 화면 방지)
+  var past = [], future = [];
+  list.forEach(function(e){
+    var dd = ddayOf(e.y, e.m, e.d);
+    if (dd < 0) past.push(e); else future.push(e);
+  });
+  var show = future.length ? past.slice(-1).concat(future.slice(0, 6)) : past.slice(-5);
+  var html = '';
+  show.forEach(function(e){
+    var dd = ddayOf(e.y, e.m, e.d);
+    var dt = new Date(e.y, e.m-1, e.d);
+    var inner =
+      '<div class="card ' + e.cat + (e.href ? ' linked' : '') + '">' +
+        '<div class="bar"></div>' +
+        '<div class="date"><div class="m">' + e.m + '월</div><div class="d">' + e.d + '</div>' +
+          '<div class="w">' + WD[dt.getDay()] + '</div></div>' +
+        '<div class="info">' +
+          '<div class="ttl">' + esc(e.t) + '</div>' +
+          (e.s ? '<div class="sub">' + esc(e.s) + '</div>' : '') +
+          (e.href ? '<div class="tag">🔗 링크 있음 · 탭하여 열기</div>' : '') +
+        '</div>' +
+        '<div class="dday' + (dd === 0 ? ' today' : '') + '">' + ddayText(dd) + '</div>' +
+      '</div>';
+    if (e.href) {
+      html += '<a class="cardlink" href="' + escAttr(e.href) + '" style="text-decoration:none;color:inherit">' + inner + '</a>';
+    } else {
+      html += inner;
+    }
+  });
+  if (!show.length) html = '<div class="loading" style="padding:14px">등록된 일정이 없습니다</div>';
+  wrap.innerHTML = html;
+}
+
+function renderCal(){
+  var y = cur.getFullYear(), m = cur.getMonth();
+  document.getElementById('ym').textContent = y + '년 ' + (m+1) + '월';
+  var first = new Date(y, m, 1);
+  var start = first.getDay();
+  var last = new Date(y, m+1, 0).getDate();
+  var prevLast = new Date(y, m, 0).getDate();
+  var today = new Date();
+  var cells = '';
+  var cellDate = new Date(y, m, 1 - start);
+  for (var i = 0; i < 42; i++){
+    var cd = new Date(cellDate); cd.setDate(cellDate.getDate() + i);
+    var out = (cd.getMonth() !== m);
+    var key = cd.getFullYear() + '-' + String(cd.getMonth()+1).padStart(2,'0') + '-' + String(cd.getDate()).padStart(2,'0');
+    var evts = events.filter(function(e){ return e.y === cd.getFullYear() && e.m === cd.getMonth()+1 && e.d === cd.getDate(); });
+    var dots = evts.slice(0,3).map(function(e){ return '<i class="dot ' + e.cat + '"></i>'; }).join('');
+    var cls = 'cell' + (out ? ' out' : '') +
+      (cd.toDateString() === today.toDateString() ? ' today' : '') +
+      (sel === key ? ' sel' : '');
+    cells += '<div class="' + cls + '" data-k="' + key + '">' + cd.getDate() +
+      (dots ? '<div class="dots">' + dots + '</div>' : '') + '</div>';
+  }
+  document.getElementById('cells').innerHTML = cells;
+  Array.prototype.forEach.call(document.querySelectorAll('.cell'), function(c){
+    c.addEventListener('click', function(){
+      sel = c.dataset.k;
+      renderCal();
+    });
+  });
+  renderDayList();
+}
+
+function renderDayList(){
+  var el = document.getElementById('daylist');
+  if (!sel) { el.innerHTML = '<div class="none">날짜를 눌러 그날의 일정을 확인하세요</div>'; return; }
+  var p = sel.split('-');
+  var evts = events.filter(function(e){ return e.y === +p[0] && e.m === +p[1] && e.d === +p[2]; });
+  if (!evts.length) { el.innerHTML = '<div class="none">' + (+p[1]) + '월 ' + (+p[2]) + '일 · 일정 없음</div>'; return; }
+  var html = '';
+  evts.forEach(function(e){
+    html += '<div class="evt">' +
+      '<div class="bd" style="background:var(--' + e.cat + ')"></div>' +
+      '<div class="tx"><div class="t">' + esc(e.t) + '</div>' +
+      (e.s ? '<div class="s">' + esc(e.s) + '</div>' : '') +
+      (e.href ? '<a href="' + escAttr(e.href) + '">🔗 자세히 보기</a>' : '') +
+      '</div></div>';
+  });
+  el.innerHTML = html;
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function escAttr(s){ return esc(s); }
+
+/* ---------- 네이티브 카드 연동: AndroidBridge.onText(텍스트) ---------- */
+function pushToNative(){
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.onText) {
+      // parseScheduleText 규칙: 한 줄에 "YYYY-MM-DD 오후 5시 제목" 형태
+      var lines = events.map(function(e){
+        var time = '';
+        var tm = /(오전|오후)\s*\d{1,2}(?::\d{2})?/.exec(e.s || '');
+        if (tm) time = tm[0];
+        return e.y + '-' + String(e.m).padStart(2,'0') + '-' + String(e.d).padStart(2,'0') + ' ' + time + ' ' + e.t;
+      });
+      window.AndroidBridge.onText(lines.join('\n'));
+    }
+  } catch(e) {}
+}
+
+/* ---------- 데이터 로드 ---------- */
+function load(){
+  fetchGs().then(function(raw){
+    SRC_LABEL = '출처: Apps Script';
+    applyRows(parseGs(raw));
+  }).catch(function(){
+    fetchSheet().then(function(raw){
+      SRC_LABEL = '출처: 시트';
+      applyRows(parseGviz(raw));
+    }).catch(function(){ loadFail(); });
+  });
+}
+function loadFail(){
+    document.getElementById('cnt').textContent = '로드 실패';
+    document.getElementById('cards').innerHTML =
+      '<div class="err">일정 서버(.gs)와 시트 모두 불러오지 못했습니다.<br>네트워크 상태를 확인한 뒤 앱을 다시 실행해 주세요.</div>';
+    renderCal();
+}
+function applyRows(gv){
+    var raw = gv;
+    var rows = gv.rows.slice();
+    var cols = gv.cols.slice();
+    /* headers=0 으로 조회: 0번 행이 실제 헤더일 수 있음.
+       0번 행에 날짜 패턴이 없고 '날짜'/'제목' 헤더 키워드가 있으면 헤더로 사용,
+       그렇지 않으면(라벨 오염 등) 기본 매핑 사용하고 0번 행도 데이터로 처리 */
+    var HEADER_KEYS = ['날짜','제목','부제','분류','링크'];
+    var first = rows[0] || [];
+    var hasHeaderWord = first.some(function(v){ return HEADER_KEYS.indexOf(String(v||'').trim()) >= 0; });
+    if (hasHeaderWord) {
+      cols = first; rows = rows.slice(1);
+    }
+    function find(){ for (var i = 0; i < cols.length; i++){
+      for (var j = 0; j < arguments.length; j++){
+        if ((cols[i] || '').indexOf(arguments[j]) >= 0) return i; } } return -1; }
+    var di = find('날짜','일자','date','DATE');
+    var ti = find('제목','타이틀','title');
+    var si = find('부제','장소','내용','시간','sub','content');
+    var ci = find('분류','카테고리','category','cat');
+    var li = find('링크','url','link');
+    if (di < 0) di = 0; if (ti < 0) ti = 1;
+    if (si < 0 || si === di || si === ti) si = -1;
+    if (ci < 0 || [di,ti,si].indexOf(ci) >= 0) ci = -1;
+    if (li < 0 || [di,ti,si,ci].indexOf(li) >= 0) li = -1;
+    events = [];
+    rows.forEach(function(r){
+      var pd = parseYmd(r[di] || '');
+      if (!pd) return;
+      var t = (r[ti] || '').trim();
+      if (!t) return;
+      var catRaw = ci >= 0 ? (r[ci] || '').trim().toLowerCase() : '';
+      var cat = CATS.indexOf(catRaw) >= 0 ? catRaw : 'etc';
+      events.push({
+        y: pd.y, m: pd.m, d: pd.d, cat: cat, t: t,
+        s: si >= 0 ? (r[si] || '').trim() : '',
+        href: li >= 0 ? (r[li] || '').trim() : ''
+      });
+    });
+    renderCards(); renderCal(); pushToNative();
+    document.getElementById('cnt').textContent = '총 ' + events.length + '개의 일정' + (SRC_LABEL ? ' · ' + SRC_LABEL : '');
+}
+
+document.getElementById('prev').addEventListener('click', function(){
+  cur.setMonth(cur.getMonth() - 1); renderCal();
+});
+document.getElementById('next').addEventListener('click', function(){
+  cur.setMonth(cur.getMonth() + 1); renderCal();
+});
+
+/* 부모(renderer)가 전달하는 시트 데이터 수신 (Electron CORS 우회 경로) */
+window.addEventListener('message', function(e){
+  var d = e.data || {};
+  if (d.type === 'scheduleData' && d.raw) {
+    try {
+      SRC_LABEL = '출처: 시트';
+      applyRows(parseGviz(JSON.parse(d.raw)));
+    } catch (err) {}
+  }
+});
+renderCal();
+load();
+/* 시트가 자주 갱신되므로 페이지 노출 시 5분마다 조용히 재동기화 */
+setInterval(load, 300000);
+</script>
+</body>
+</html>

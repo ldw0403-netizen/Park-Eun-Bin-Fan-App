@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bining 공지사항</title>
+<!-- Bining v1.0.5 fix32 — 4컬럼 계약(구분/제목/날짜/내용) 목록+상세 -->
+<style>
+/* ── 노스크롤 정책: 스크롤바 완전 숨김 (내용은 휠/터치로 스크롤) ── */
+html { scrollbar-width: none; }
+::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+  :root{
+    --pink:#f7c8dc; --pink-deep:#e88bb0; --bg:#fff5f9; --card:#ffffff;
+    --ink:#4a3b42; --sub:#9b8a92; --line:#f3d7e4; --badge:#ffe3ee;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'sans-serif',-apple-system,'Noto Sans KR',sans-serif;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:680px; margin:0 auto; padding:clamp(10px,3vw,18px);}
+  header{
+    background:linear-gradient(135deg,#ffd9e8,#fff0f6);
+    border:1px solid var(--line); border-radius:14px;
+    padding:clamp(10px,3vw,16px); margin-bottom:clamp(8px,2.5vw,14px);
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+  }
+  header h1{font-size:clamp(1rem,4.2vw,1.25rem); font-weight:800; letter-spacing:.02em;}
+  header .src{font-size:clamp(.62rem,2.8vw,.78rem); color:var(--sub); white-space:nowrap;}
+  .bar{
+    height:6px; border-radius:6px; background:var(--line); overflow:hidden; margin-bottom:clamp(10px,3vw,16px);
+  }
+  .bar i{display:block; height:100%; width:0%; background:var(--pink-deep); transition:width .25s;}
+  ul.board{list-style:none; display:flex; flex-direction:column; gap:clamp(8px,2.5vw,12px);}
+  li.card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:clamp(10px,3vw,14px);
+    box-shadow:0 1px 4px rgba(232,139,176,.12);
+  }
+  li.card:active{background:#fff0f6;}
+  .row1{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;}
+  .badge{
+    font-size:clamp(.6rem,2.6vw,.72rem); font-weight:800; color:#d6558b;
+    background:var(--badge); border-radius:999px; padding:2px 9px;
+  }
+  .badge.hot{background:#ffe0e0; color:#d63b5f;}
+  .date{font-size:clamp(.68rem,3vw,.8rem); color:var(--sub); margin-left:auto;}
+  .title{
+    font-size:clamp(.92rem,3.8vw,1.05rem); font-weight:700; line-height:1.4;
+    word-break:keep-all;
+  }
+  .state{
+    text-align:center; color:var(--sub); font-size:clamp(.8rem,3.4vw,.95rem);
+    padding:clamp(24px,8vw,48px) 12px; line-height:1.7;
+  }
+  .state b{color:var(--pink-deep);}
+  a{color:inherit; text-decoration:none;}
+
+  /* ---------- 상세 오버레이 ---------- */
+  .detail{
+    position:fixed; inset:0; background:var(--bg); z-index:50;
+    display:none; flex-direction:column;
+  }
+  .detail.show{display:flex;}
+  .detail .dhd{
+    display:flex; align-items:center; gap:8px;
+    padding:clamp(10px,3vw,14px) clamp(12px,3.5vw,18px);
+    background:linear-gradient(135deg,#ffd9e8,#fff0f6);
+    border-bottom:1px solid var(--line);
+  }
+  .detail .dhd button{
+    border:1px solid var(--line); background:#fff; color:var(--pink-deep);
+    font-size:clamp(.78rem,3.2vw,.9rem); font-weight:800;
+    border-radius:999px; padding:6px 14px; cursor:pointer;
+  }
+  .detail .dhd .t{font-size:clamp(.85rem,3.6vw,1rem); font-weight:800;}
+  .detail .dbody{
+    flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    padding:clamp(12px,4vw,20px) clamp(12px,4vw,20px) 40px;
+  }
+  .detail .dcard{
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:clamp(12px,4vw,18px);
+    box-shadow:0 1px 4px rgba(232,139,176,.12);
+  }
+  .detail .dtitle{
+    font-size:clamp(1.05rem,4.6vw,1.3rem); font-weight:800; line-height:1.4;
+    margin:8px 0 4px; word-break:keep-all;
+  }
+  .detail .dmeta{font-size:clamp(.7rem,3vw,.82rem); color:var(--sub); margin-bottom:12px;}
+  .detail .dcontent{
+    border-top:1px dashed var(--line); padding-top:12px;
+    font-size:clamp(.86rem,3.6vw,.98rem); line-height:1.75;
+    white-space:pre-wrap; word-break:keep-all; overflow-wrap:anywhere;
+  }
+  .detail .dcontent a{
+    color:var(--pink-deep); font-weight:700; text-decoration:underline;
+    word-break:break-all;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📢 공지사항</h1>
+    <span class="src" id="src">불러오는 중…</span>
+  </header>
+  <div class="bar"><i id="prog"></i></div>
+  <ul class="board" id="board"></ul>
+  <div class="state" id="state">공지사항을 불러오는 중입니다…</div>
+</div>
+
+<div class="detail" id="detail">
+  <div class="dhd">
+    <button id="backBtn">‹ 닫기</button>
+    <span class="t">공지사항</span>
+  </div>
+  <div class="dbody">
+    <div class="dcard" id="dcard"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var GS_URL = 'https://script.google.com/macros/s/AKfycbwuh2yjNITk9zn8jGa1UB3GqEt1c8LXVFFq-pKeJxs_paw30LCJHjglW2pQ3KjE4YA_/exec';
+  var SHEET_ID = '1tdo7SLw5Bj6ABD424rot2Lc7Aj3pqbNtaWHHLTmozOA';
+  var board = document.getElementById('board');
+  var state = document.getElementById('state');
+  var srcEl = document.getElementById('src');
+  var prog  = document.getElementById('prog');
+  var detail= document.getElementById('detail');
+  var dcard = document.getElementById('dcard');
+
+  function setState(html){ state.innerHTML = html; }
+  function step(p){ prog.style.width = p + '%'; }
+
+  /* ---- 정규화: 4컬럼 계약 {badge,title,date,content} ---- */
+  function normItems(items){
+    var out = [];
+    (items || []).forEach(function(it){
+      if (!it) return;
+      var badge = String(it.badge   || '').trim();
+      var title = String(it.title   || '').trim();
+      var date  = String(it.date    || '').trim();
+      var cont  = String(it.content || '').trim();
+      if (!title && !cont) return;
+      out.push({b:badge, t:title, d:date, c:cont});
+    });
+    out.sort(function(x,y){ return (y.d||'').localeCompare(x.d||''); });
+    return out;
+  }
+
+  /* ---- 목록 렌더: 구분(배지)·제목·날짜 만 표시 ---- */
+  function isHot(b){
+    return /필독|중요|긴급/i.test(String(b || ''));
+  }
+  function render(items, label){
+    srcEl.textContent = '출처: ' + label + ' · ' + items.length + '건';
+    step(100);
+    if (!items.length){
+      setState('등록된 공지사항이 없습니다.');
+      return;
+    }
+    board.innerHTML = '';
+    items.forEach(function(it, i){
+      var li = document.createElement('li');
+      li.className = 'card';
+      li.style.cursor = 'pointer';
+      var html = '<div class="row1">';
+      if (it.b) html += '<span class="badge' + (isHot(it.b) ? ' hot' : '') + '">' + esc(it.b) + '</span>';
+      html += '<span class="date">' + esc(it.d || '') + '</span></div>';
+      html += '<div class="title">' + esc(it.t || '(제목 없음)') + '</div>';
+      li.innerHTML = html;
+      li.addEventListener('click', function(){ openDetail(it); });
+      board.appendChild(li);
+    });
+    state.style.display = 'none';
+  }
+
+  /* ---- 상세: 구분·제목·날짜 + 내용(본문 URL 자동 링크) ---- */
+  function openDetail(it){
+    var html = '<div class="row1">';
+    if (it.b) html += '<span class="badge' + (isHot(it.b) ? ' hot' : '') + '">' + esc(it.b) + '</span>';
+    html += '<span class="date">' + esc(it.d || '') + '</span></div>';
+    html += '<div class="dtitle">' + esc(it.t || '(제목 없음)') + '</div>';
+    html += '<div class="dmeta">등록일 ' + esc(it.d || '-') + '</div>';
+    html += '<div class="dcontent">' + linkify(it.c || '등록된 내용이 없습니다.') + '</div>';
+    dcard.innerHTML = html;
+    detail.classList.add('show');
+    document.querySelector('.detail .dbody').scrollTop = 0;
+  }
+  document.getElementById('backBtn').addEventListener('click', function(){
+    detail.classList.remove('show');
+  });
+
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  /* http/https URL → 클릭 가능한 <a> (WebView 클라이언트가 브라우저로 열어줌) */
+  function linkify(s){
+    return esc(s).replace(/(https?:\/\/[^\s<>"')\]]+)/g, function(m){
+      return '<a href="' + m + '">' + m + '</a>';
+    });
+  }
+
+  /* ---- gviz 행 → 4컬럼 (라벨 별칭 매핑 + 위치 폴백) ---- */
+  var ALIAS = {
+    badge:   ['구분', '배지', '분류', 'badge', 'category'],
+    title:   ['제목', '타이틀', 'title'],
+    date:    ['날짜', '일자', 'date'],
+    content: ['내용', '본문', 'content', '상세']
+  };
+  function gvizToItems(d){
+    var t = (d && d.table) || {};
+    var labels = ((t.cols) || []).map(function(c){ return String((c && c.label) || '').trim(); });
+    var rows = ((t.rows) || []).map(function(r){
+      return ((r && r.c) || []).map(function(c){
+        if (!c) return '';
+        if (c.f !== undefined && c.f !== null && String(c.f).length) return String(c.f);
+        if (c.v !== undefined && c.v !== null) return String(c.v);
+        return '';
+      });
+    });
+    var idx = {};
+    ['badge','title','date','content'].forEach(function(k){
+      idx[k] = -1;
+      for (var a = 0; a < ALIAS[k].length; a++){
+        var hit = labels.indexOf(ALIAS[k][a]);
+        if (hit >= 0){ idx[k] = hit; return; }
+      }
+    });
+    // 헤더 행 미검출: 0번 행이 헤더일 수 있음 → 자체 감지, 아니면 A~D 위치 폴백
+    var first = rows[0] || [];
+    var hasHeaderWord = first.some(function(v){
+      var s = String(v || '').trim();
+      return Object.keys(ALIAS).some(function(k){ return ALIAS[k].indexOf(s) >= 0; });
+    });
+    if (hasHeaderWord){
+      ['badge','title','date','content'].forEach(function(k){
+        idx[k] = -1;
+        for (var a = 0; a < ALIAS[k].length; a++){
+          var hit = first.indexOf(ALIAS[k][a]);
+          if (hit >= 0){ idx[k] = hit; return; }
+        }
+      });
+      rows = rows.slice(1);
+    }
+    if (idx.badge < 0)   idx.badge = 0;
+    if (idx.title < 0)   idx.title = 1;
+    if (idx.date < 0)    idx.date = 2;
+    if (idx.content < 0) idx.content = 3;
+    var items = rows.map(function(r){
+      function g(k){ var i = idx[k]; return (i >= 0 && i < r.length) ? r[i] : ''; }
+      return { badge:String(g('badge') || '').trim(), title:String(g('title') || '').trim(),
+               date:String(g('date') || '').trim(), content:String(g('content') || '').trim() };
+    });
+    return normItems(items);
+  }
+
+  /* ---- ① fetch (.gs JSON) — CORS 허용 WebView에서 즉시 성공 ---- */
+  function tryFetch(){
+    return fetch(GS_URL, {method:'GET'}).then(function(r){ return r.json(); })
+      .then(function(d){ return normItems(d && d.items); });
+  }
+  /* ---- ② JSONP (.gs callback) ---- */
+  function tryJsonp(){
+    return new Promise(function(resolve, reject){
+      var cb = 'nbCb_' + Date.now();
+      var done = false;
+      var sc = document.createElement('script');
+      function clean(){ if (sc.parentNode) sc.parentNode.removeChild(sc); }
+      window[cb] = function(d){ if (!done){ done = true; clean(); resolve(normItems(d && d.items)); } };
+      sc.onerror = function(){ if (!done){ done = true; clean(); reject(new Error('jsonp')); } };
+      sc.src = GS_URL + '?format=jsonp&callback=' + cb;
+      document.head.appendChild(sc);
+      setTimeout(function(){ if (!done){ done = true; clean(); reject(new Error('jsonp timeout')); } }, 8000);
+    });
+  }
+  /* ---- ③ gviz 시트 직접 (script 태그 — CORS 무관, 최후 폴백) ---- */
+  function tryGviz(){
+    return new Promise(function(resolve, reject){
+      var cb = 'gvCb_' + Date.now();
+      var done = false;
+      var sc = document.createElement('script');
+      function clean(){ if (sc.parentNode) sc.parentNode.removeChild(sc); }
+      window[cb] = function(d){
+        if (done) return; done = true; clean();
+        try{ resolve(gvizToItems(d)); }catch(e){ reject(e); }
+      };
+      sc.onerror = function(){ if (!done){ done = true; clean(); reject(new Error('gviz')); } };
+      sc.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+               '/gviz/tq?tqx=out:json;responseHandler:' + cb + '&headers=0&tq=select+*';
+      document.head.appendChild(sc);
+      setTimeout(function(){ if (!done){ done = true; clean(); reject(new Error('gviz timeout')); } }, 8000);
+    });
+  }
+
+  /* 부모(renderer)가 메인 프로세스 IPC/APK fetch로 가져온 데이터를 postMessage로 받는다.
+     file:// iframe 직접 fetch는 Electron에서 CORS에 막히고, gviz script 태그는
+     Content-Disposition: attachment 응답이라 로드가 실패하므로 부모 전달이 1순위. */
+  var rendered = false;
+  function renderOnce(items, label){
+    if (rendered) return;
+    rendered = true;
+    render(items, label);
+  }
+  function showError(){
+    if (rendered) return;
+    step(100);
+    srcEl.textContent = '출처: 없음';
+    setState('공지사항을 불러오지 못했습니다.<br>네트워크 확인 후 다시 시도해 주세요.' +
+      '<br><button id="retryBtn" style="margin-top:14px;padding:8px 22px;border:1px solid var(--line);' +
+      'border-radius:999px;background:#fff;color:var(--pink-deep);font-weight:800;cursor:pointer;">다시 시도</button>');
+    var b = document.getElementById('retryBtn');
+    if (b) b.addEventListener('click', function(){ try { parent.postMessage({type:'noticeRetry'}, '*'); } catch(e){ location.reload(); } });
+  }
+  window.addEventListener('message', function(e){
+    var d = e.data || {};
+    try {
+      if (d.type === 'noticeGviz' && d.raw) {
+        var m = String(d.raw).match(/setResponse\(([\s\S]+)\);?\s*$/);
+        var json = JSON.parse(m ? m[1] : d.raw);
+        renderOnce(gvizToItems(json), '구글시트');
+      } else if (d.type === 'noticeItems' && d.items) {
+        renderOnce(normItems(d.items), 'Apps Script(.gs)');
+      } else if (d.type === 'noticeError') {
+        /* 부모 전달 실패 — 자체 fetch(APK WebView)까지 실패하면 오류 표시 */
+        setTimeout(showError, 1500);
+      }
+    } catch (err) { setTimeout(showError, 1500); }
+  });
+
+  setState('공지사항을 불러오는 중입니다…');
+  step(15);
+  /* 자체 fetch는 APK WebView(UniversalAccess 허용)에서 동작하는 폴백.
+     JSONP는 서버가 callback을 무시해 항상 타임아웃되므로 제거. */
+  tryFetch()
+    .then(function(items){
+      if (items && items.length) renderOnce(items, 'Apps Script(.gs)');
+    })
+    .catch(function(){ /* 부모 전달 대기 */ });
+  /* 부모 전달도 자체 fetch도 8초 안에 안 오면 헤더+오류 문구+재시도 버튼 표시 */
+  setTimeout(showError, 8000);
+})();
+</script>
+</body>
+</html>

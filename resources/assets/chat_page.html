@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>🌸Bining🌿 Chat</title>
+<style>
+/* ── 노스크롤 정책: 스크롤바 완전 숨김 ── */
+::-webkit-scrollbar { width: 0; height: 0; display: none; }
+html, body { scrollbar-width: none; }
+
+  :root {
+    --pink: #fa0587;
+    --pink-dark: #e91b7d;
+    --bg: #fff7fa;
+    --card: #ffffff;
+    --me: #ffd6e8;
+    --text: #3a3a3a;
+    --gray: #9aa0a6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+  }
+  header {
+    padding: calc(11px + env(safe-area-inset-top)) 14px 11px;
+    background: linear-gradient(120deg, #fa0587, #ff6fb5);
+    color: #fff;
+    display: flex; align-items: center; gap: 9px;
+    box-shadow: 0 2px 10px rgba(250,5,135,.18);
+    position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+  }
+  header .logo { font-size: 18px; line-height: 1; }
+  header .dot { width: 7px; height: 7px; border-radius: 50%; background: #7cffb2; box-shadow: 0 0 6px rgba(255,255,255,.9); flex: 0 0 auto; }
+  header .dot.warn { background: #ffd24a; }
+  header .dot.err { background: #ff6b6b; }
+  header h1 { font-size: 15px; color: #fff; font-weight: 800; letter-spacing: -.2px; }
+  header .conn-pill {
+    margin-left: auto; font-size: 11px; font-weight: 600; color: #fff;
+    background: rgba(255,255,255,.22);
+    padding: 4px 10px; border-radius: 999px;
+    display: flex; align-items: center; gap: 5px;
+    max-width: 48%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #messages {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 10px 16px;
+    overscroll-behavior: contain;
+    z-index: 1;
+  }
+  .msg { display: flex; margin: 7px 4px; align-items: flex-end; gap: 7px; }
+  .msg.mine { flex-direction: row-reverse; }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 14px 14px 14px 4px;
+    background: linear-gradient(135deg, #fa0587, #ff8ac2);
+    color: #fff; font-size: 14px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    flex: 0 0 auto; box-shadow: 0 2px 5px rgba(250,5,135,.18);
+  }
+  .msg.mine .avatar { border-radius: 14px 14px 4px 14px; background: linear-gradient(135deg, #ff6fb5, #fa0587); }
+  .bubble-wrap { max-width: 72%; display: flex; flex-direction: column; }
+  .msg.mine .bubble-wrap { align-items: flex-end; }
+  .nick { font-size: 11px; color: var(--pink); font-weight: 700; margin: 0 6px 3px; }
+  .msg.mine .nick { color: var(--gray); }
+  .bubble {
+    background: var(--card);
+    border: 1px solid #f3d6e4;
+    border-radius: 16px 16px 16px 4px;
+    padding: 9px 13px;
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: break-word;
+    white-space: pre-wrap;
+    box-shadow: 0 1px 3px rgba(120,40,80,.08);
+  }
+  .msg.mine .bubble {
+    background: linear-gradient(135deg, #fa0587, #ff6fb5);
+    color: #fff; border-color: transparent;
+    border-radius: 16px 16px 4px 16px;
+    box-shadow: 0 2px 8px rgba(250,5,135,.22);
+  }
+  .time { font-size: 10px; color: var(--gray); margin: 3px 6px 0; }
+  .sys { text-align: center; font-size: 11px; color: var(--gray); margin: 10px 0; }
+  form {
+    display: flex; gap: 7px; align-items: flex-end;
+    padding: 8px 10px calc(9px + env(safe-area-inset-bottom));
+    background: rgba(255,255,255,.92);
+    border-top: 1px solid #f3d6e4;
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
+  }
+  #nick {
+    flex: 0 0 88px;
+    min-width: 0;
+    width: 88px;
+    border: 1.5px solid #f3d6e4; border-radius: 16px;
+    padding: 10px 12px; font-size: 13px; outline: none; background: #fff; color: var(--text);
+  }
+  #text {
+    flex: 1;
+    min-width: 0;
+    border: 1.5px solid #f3d6e4; border-radius: 16px;
+    padding: 10px 14px; font-size: 14px; outline: none; background: #fff;
+  }
+  #nick:focus, #text:focus { border-color: var(--pink); }
+  button {
+    flex: 0 0 auto;
+    border: none; border-radius: 50%;
+    width: 42px; height: 42px;
+    background: linear-gradient(135deg, var(--pink), #ff6fb5);
+    color: #fff; font-size: 17px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(250,5,135,.25);
+  }
+  button:active { transform: scale(.94); }
+  .toast {
+    position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
+    background: rgba(0,0,0,.72); color: #fff; font-size: 12px;
+    padding: 8px 14px; border-radius: 18px; z-index: 9;
+    opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">🌸</span>
+  <h1>Bining 팬채팅</h1>
+  <span class="conn-pill"><span class="dot" id="dot"></span><span id="conn">연결 중…</span></span>
+</header>
+<div id="messages"></div>
+<form id="f" autocomplete="off">
+  <input id="nick" maxlength="12" placeholder="닉네임">
+  <input id="text" maxlength="300" placeholder="메시지를 입력하세요">
+  <button type="submit" aria-label="전송">➤</button>
+</form>
+<div class="toast" id="toast"></div>
+
+<!-- ===== Euniverse v1.9.7의 검증된 채팅 로직 이식 =====
+  전자앨범(EUNIVese)과 동일한 순서로 동작한다:
+  ① REST 즉시 표시(프리페치) → ② Firebase SDK(로컬 번들 우선 import) onSnapshot 실시간
+  → ③ 10초 와치독(연결 미확정 시 REST 폴링 확정) → ④ RTDB 차선 → ⑤ REST 30초 폴링
+  → ⑥ 오프라인 시 로컬 큐. 프로젝트·컬렉션·필드·정렬 모두 전자앨범과 동일. -->
+<script>
+/* ===== 전역 예외 차단: 어떤 오류도 앱을 죽이지 않는다 ===== */
+window.onerror = function() { return true; };
+window.addEventListener('error', function(ev) { ev.preventDefault(); }, true);
+window.addEventListener('unhandledrejection', function(ev) { ev.preventDefault(); }, true);
+
+/* ===== Firebase 설정 (Euniverse v1.9.7과 동일 프로젝트) ===== */
+var firebaseConfig = {
+  apiKey: "YOUR_FIREBASE_CONFIG",
+  authDomain: "YOUR_FIREBASE_CONFIG",
+  projectId: "YOUR_FIREBASE_CONFIG",
+  storageBucket: "YOUR_FIREBASE_CONFIG",
+  messagingSenderId: "YOUR_FIREBASE_CONFIG",
+  appId: "YOUR_FIREBASE_CONFIG",
+  measurementId: "G-C0JQ5XPHEE"
+};
+var FB_VER = "13.4.0";
+var BASE = "https://firestore.googleapis.com/v1/projects/" + firebaseConfig.projectId + "/databases/(default)/documents";
+var COLLECTION = "messages";
+
+/* ===== 방어적 DOM 접근 ===== */
+function $(id) { try { return document.getElementById(id); } catch (e) { return null; } }
+var msgsEl = $('messages'), nickEl = $('nick'), textEl = $('text'), connEl = $('conn'),
+    toastEl = $('toast'), dotEl = $('dot');
+var nick = '', chatMode = 'connecting', chatMsgs = [], chatSendFn = null, APPMOD = null;
+var restPollTimer = null, failCount = 0, lastRenderSig = '';
+var localMsgsKey = 'bining_local_msgs';
+
+try { nick = localStorage.getItem('bining_nick') || ''; } catch (e) {}
+try { if (nickEl) nickEl.value = nick; } catch (e) {}
+var cached = [];
+try { cached = JSON.parse(localStorage.getItem('bining_chat_cache') || '[]'); } catch (e) { cached = []; }
+
+function toast(t) {
+  try {
+    if (!toastEl) return;
+    toastEl.textContent = t;
+    toastEl.classList.add('show');
+    setTimeout(function(){ try { toastEl.classList.remove('show'); } catch (e) {} }, 1800);
+  } catch (e) {}
+}
+
+/* ===== 연결 상태 표시 (전자앨범 chatMode 4상태 그대로) ===== */
+function setConn(mode) {
+  chatMode = mode;
+  var map = {
+    connecting: ['', 'warn', '연결 시도 중…'],
+    firestore:  ['', 'ok',   '실시간 연결'],
+    rtdb:       ['', 'ok',   '실시간 연결(RTDB)'],
+    local:      ['err', 'err', '오프라인 · 로컬']
+  };
+  var m = map[mode] || map.connecting;
+  try {
+    if (connEl) connEl.textContent = m[2];
+    if (dotEl) { dotEl.className = 'dot ' + (m[1] === 'ok' ? '' : m[1]); }
+  } catch (e) {}
+}
+
+function esc(s) {
+  try {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  } catch (e) { return ''; }
+}
+function fmtTime(ts) {
+  try {
+    var d = ts ? new Date(ts) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    var h = d.getHours(), m2 = d.getMinutes();
+    var ampm = h < 12 ? '오전' : '오후';
+    h = h % 12; if (h === 0) h = 12;
+    return ampm + ' ' + h + ':' + (m2 < 10 ? '0' : '') + m2;
+  } catch (e) { return ''; }
+}
+
+/* ===== v1.9.3 필드 호환 매핑: nick/n/name, text/t/msg, ts/createdAt + Timestamp.toMillis ===== */
+function normalizeMsg(raw) {
+  try {
+    if (!raw) return null;
+    var nk = raw.nick != null ? raw.nick : (raw.n != null ? raw.n : (raw.name != null ? raw.name : null));
+    var tx = raw.text != null ? raw.text : (raw.t != null ? raw.t : (raw.msg != null ? raw.msg : null));
+    if (nk == null && tx == null) return null;
+    var ts = raw.ts != null ? raw.ts : (raw.createdAt != null ? raw.createdAt : null);
+    if (ts && typeof ts.toMillis === 'function') ts = ts.toMillis();
+    else if (ts && ts._seconds != null) ts = ts._seconds * 1000;
+    else if (ts && ts.seconds != null) ts = ts.seconds * 1000;
+    else if (typeof ts === 'string') ts = Date.parse(ts) || null;
+    else if (typeof ts !== 'number') ts = null;
+    return { nick: nk == null ? '익명' : String(nk), text: tx == null ? '' : String(tx), ts: ts || Date.now() };
+  } catch (e) { return null; }
+}
+
+function myNick() { try { return ((nickEl && nickEl.value) || '').trim() || '익명'; } catch (e) { return '익명'; } }
+
+function renderAllChat() {
+  try {
+    if (!msgsEl) return;
+    if (!chatMsgs.length) {
+      if (chatMode === 'connecting') {
+        msgsEl.innerHTML = '<div class="sys">메시지를 불러오는 중…</div>';
+      } else if (chatMode === 'local') {
+        msgsEl.innerHTML = '<div class="sys">오프라인 모드 — 보낸 메시지는 기기에 저장됩니다.</div>';
+      } else {
+        msgsEl.innerHTML = '<div class="sys">아직 메시지가 없습니다.<br>첫 메시지를 남겨보세요! 🌸</div>';
+      }
+      return;
+    }
+    /* 렌더 부하 경감: 최신 50개 + 내용 변화 시에만 DOM 재구축 */
+    var view = chatMsgs.slice(-50);
+    var last = view[view.length - 1], first = view[0];
+    var sig = view.length + ':' + ((last && last.ts) || 0) + ':' + ((first && first.ts) || 0);
+    if (sig === lastRenderSig) { try { msgsEl.scrollTop = msgsEl.scrollHeight; } catch (e2) {} return; }
+    lastRenderSig = sig;
+    var me = myNick();
+    var html = '';
+    for (var i = 0; i < view.length; i++) {
+      var m = view[i];
+      if (!m) continue;
+      var mine = m.nick === me;
+      html += '<div class="msg' + (mine ? ' mine' : '') + '">'
+        + '<div class="avatar">' + esc((m.nick || '?').charAt(0)) + '</div>'
+        + '<div class="bubble-wrap">'
+        + '<div class="nick">' + esc(m.nick) + (mine ? ' (나)' : '') + '</div>'
+        + '<div class="bubble">' + esc(m.text) + '</div>'
+        + '<div class="time">' + fmtTime(m.ts) + '</div>'
+        + '</div></div>';
+    }
+    msgsEl.innerHTML = html;
+    msgsEl.scrollTop = msgsEl.scrollHeight;
+  } catch (e) {}
+}
+
+function cacheSave() {
+  try { localStorage.setItem('bining_chat_cache', JSON.stringify(chatMsgs.slice(-60))); } catch (e) {}
+}
+function localMsg(n, t) {
+  try {
+    var arr = JSON.parse(localStorage.getItem(localMsgsKey) || '[]');
+    arr.push({ nick: n, text: t, ts: Date.now() });
+    localStorage.setItem(localMsgsKey, JSON.stringify(arr.slice(-120)));
+    return arr.slice(-120);
+  } catch (e) { return [{ nick: n, text: t, ts: Date.now() }]; }
+}
+
+/* ============================================================
+   REST 폴백 (전자앨범 v1.9.5 방식 그대로) — Firestore REST API
+   ============================================================ */
+function fetchMessagesREST() {
+  return fetch(BASE + '/' + COLLECTION + '?pageSize=150&orderBy=ts%20desc')
+    .then(function(r) { if (!r.ok) throw new Error('REST ' + r.status); return r.json(); })
+    .then(function(j) {
+      return (j.documents || []).map(function(d) {
+        var f = d.fields || {};
+        function gv(v) { return v ? Object.values(v)[0] : undefined; }
+        return normalizeMsg({ nick: gv(f.nick), n: gv(f.n), name: gv(f.name), text: gv(f.text), t: gv(f.t), msg: gv(f.msg), ts: gv(f.ts), createdAt: gv(f.createdAt) });
+      }).filter(Boolean).reverse();
+    });
+}
+function sendMsgREST(n, text) {
+  return fetch(BASE + '/' + COLLECTION, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { nick: { stringValue: n }, text: { stringValue: text }, ts: { integerValue: String(Date.now()) } } })
+  }).then(function(r) {
+    if (!r.ok) throw new Error('REST send ' + r.status);
+    return r.json();
+  }).then(function(j) {
+    var f = (j.fields || {});
+    return normalizeMsg({ nick: f.nick && f.nick.stringValue, text: f.text && f.text.stringValue, ts: f.ts && Number(f.ts.integerValue) });
+  });
+}
+function stopRESTPolling() { try { if (restPollTimer) { clearInterval(restPollTimer); restPollTimer = null; } } catch (e) {} }
+
+function tryRESTFallback(prefetch) {
+  try { if (restPollTimer) return; } catch (e) {}
+  fetchMessagesREST().then(function(docs) {
+    if (docs.length) {
+      chatMsgs = docs; cacheSave(); renderAllChat();
+      if (chatMode === 'connecting' || chatMode === 'local') setConn('firestore');
+    } else if (!prefetch) { setConn('local'); renderAllChat(); }
+    if (!chatSendFn) {
+      chatSendFn = function(text) {
+        return sendMsgREST(myNick(), text).then(function(m) {
+          if (m) { chatMsgs.push(m); cacheSave(); renderAllChat(); }
+        });
+      };
+    }
+    stopRESTPolling();
+    restPollTimer = setInterval(function() {
+      fetchMessagesREST().then(function(docs2) {
+        if (docs2.length) { chatMsgs = docs2; cacheSave(); renderAllChat(); }
+      }).catch(function() {});
+    }, 30000);
+  }).catch(function(e) {
+    if (prefetch) return;  /* 프리페치 실패는 조용히 — SDK/와치독이 이어서 시도 */
+    failCount++;
+    setConn('local');
+    try { if (!chatMsgs.length) localRestore(); } catch (e2) {}
+  });
+}
+function localRestore() {
+  try {
+    var arr = JSON.parse(localStorage.getItem(localMsgsKey) || '[]');
+    if (arr.length) { chatMsgs = arr; renderAllChat(); }
+  } catch (e) {}
+}
+
+/* ===== SDK 로더 (전자앨범 v1.9.5 방식) — 앱 내부 번들 우선 → gstatic → jsdelivr ===== */
+function importWithTimeout(u, ms) {
+  return Promise.race([
+    import(u),
+    new Promise(function(_, rej) { setTimeout(function() { rej(new Error('import timeout ' + u)); }, ms); })
+  ]);
+}
+function importFbSdk(file) {
+  /* file:// 모듈 로드는 사용하지 않는다(WebView 파일 모듈 로딩 회피) — CDN만 사용 */
+  var urls = [
+    ['https://www.gstatic.com/firebasejs/' + FB_VER + '/' + file, 6000],
+    ['https://cdn.jsdelivr.net/npm/@firebase/' + file.replace('firebase-', '') + '@' + FB_VER + '/dist/index.esm.js', 6000]
+  ];
+  var i = 0;
+  function next() {
+    if (i >= urls.length) return Promise.reject(new Error('SDK load failed: ' + file));
+    var u = urls[i][0], ms = urls[i][1];
+    i++;
+    return importWithTimeout(u, ms).catch(function(e) { return next(); });
+  }
+  return next();
+}
+
+/* ===== 초기화: 전자앨범 initChat 순서 그대로 =====
+   ① 캐시 즉시 표시 → ② REST 프리페치 → ③ Firestore SDK 실시간 → ④ 10초 와치독 → ⑤ RTDB */
+function initChat() {
+  setConn('connecting');
+  if (cached && cached.length) { chatMsgs = cached.slice(-60); renderAllChat(); }
+  tryRESTFallback(true);   /* REST 선표시 — SDK와 무관하게 화면부터 채운다 */
+  setTimeout(function() {
+    /* 와치독: 10초 내 실시간 연결 미확정 → REST 폴링 모드 확정 */
+    if (chatMode === 'connecting') { tryRESTFallback(); }
+  }, 10000);
+
+  /* 1) Firestore (우선) — 모듈러 SDK */
+  importFbSdk('firebase-app.js').then(function(APP) {
+    APPMOD = APP;
+    return importFbSdk('firebase-firestore.js').then(function(FS) {
+      var app = APP.getApps && APP.getApps().length ? APP.getApp() : APP.initializeApp(firebaseConfig);
+      var db = FS.getFirestore(app);
+      var gotFirst = false;
+      var fsGuard = setTimeout(function() { if (!gotFirst) tryRESTFallback(); }, 6000);
+      var q = FS.query(FS.collection(db, COLLECTION), FS.orderBy('ts', 'desc'), FS.limit(150));
+      FS.onSnapshot(q, function(snap) {
+        gotFirst = true; clearTimeout(fsGuard);
+        stopRESTPolling();
+        chatMsgs = snap.docs.map(function(d) { return normalizeMsg(d.data() || {}); }).filter(Boolean).reverse();
+        cacheSave(); renderAllChat();
+        setConn('firestore');
+      }, function(err1) {
+        clearTimeout(fsGuard);
+        tryRTDB(app);
+      });
+      chatSendFn = function(text) {
+        return FS.addDoc(FS.collection(db, COLLECTION), { nick: myNick(), text: text, ts: FS.serverTimestamp() });
+      };
+      return null;
+    });
+  }).catch(function(e) { tryRTDB(null); });
+
+  /* 2) Realtime Database (차선) */
+  function tryRTDB(app) {
+    importFbSdk('firebase-database.js').then(function(DB) {
+      var app2 = app;
+      if (!app2 && APPMOD) {
+        try { app2 = (APPMOD.getApps && APPMOD.getApps().length) ? APPMOD.getApp() : APPMOD.initializeApp(firebaseConfig); } catch (e3) { app2 = null; }
+      }
+      var rdb = DB.getDatabase(app2);
+      var ref = DB.ref(rdb, COLLECTION);
+      var list = [];
+      DB.onChildAdded(ref, function(snap) {
+        var v = normalizeMsg(snap.val() || {});
+        if (v) { list.push(v); list.sort(function(a, b) { return a.ts - b.ts; }); chatMsgs = list.slice(-150); cacheSave(); renderAllChat(); setConn('rtdb'); }
+      }, function(err2) { tryRESTFallback(); });
+      chatSendFn = function(text) {
+        return DB.push(DB.ref(rdb, COLLECTION), { nick: myNick(), text: text, ts: Date.now() });
+      };
+    }).catch(function(e) { tryRESTFallback(); });
+  }
+}
+
+/* ===== 전송 (전자앨범 dispatchSend 방식) ===== */
+function dispatchSend(text) {
+  if (chatSendFn) {
+    chatSendFn(text).catch(function() {
+      chatMsgs = localMsg(myNick(), text);
+      renderAllChat();
+      setConn('local');
+      toast('오프라인 — 메시지를 임시 저장했습니다');
+    });
+  } else {
+    chatMsgs = localMsg(myNick(), text);
+    renderAllChat();
+    toast('연결 대기 중 — 메시지를 임시 저장했습니다');
+  }
+}
+function send(e) {
+  try {
+    if (e) e.preventDefault();
+    var nickV = myNick();
+    var text = ((textEl && textEl.value) || '').trim();
+    if (!text) return;
+    if (!(nickEl && nickEl.value.trim())) {
+      toast('닉네임을 입력해 주세요');
+      if (nickEl) nickEl.focus();
+      return;
+    }
+    try { localStorage.setItem('bining_nick', nickV); } catch (err) {}
+    if (textEl) textEl.value = '';
+    dispatchSend(text);
+    if (textEl) textEl.focus();
+  } catch (e2) {
+    toast('전송 중 오류가 발생했습니다');
+  }
+}
+
+try {
+  var f = $('f');
+  if (f) f.addEventListener('submit', send);
+} catch (e) {}
+
+/* 페이지 숨김 시 폴링 일시정지 — 백그라운드 WebView 부하 차단 */
+try {
+  document.addEventListener('visibilitychange', function() {
+    try {
+      if (document.hidden) {
+        stopRESTPolling();
+      } else {
+        tryRESTFallback(true);
+      }
+    } catch (e) {}
+  });
+} catch (e) {}
+
+/* 시작 */
+try { initChat(); } catch (e) { try { tryRESTFallback(); } catch (e2) {} }
+
+/* ===== 키보드 대응 ===== */
+function keepInputVisible() {
+  try {
+    if (!msgsEl) return;
+    setTimeout(function(){ try { msgsEl.scrollTop = msgsEl.scrollHeight; } catch (e) {} }, 250);
+    setTimeout(function(){ try { msgsEl.scrollTop = msgsEl.scrollHeight; } catch (e) {} }, 600);
+  } catch (e) {}
+}
+try {
+  if (textEl) textEl.addEventListener('focus', keepInputVisible);
+  if (nickEl) nickEl.addEventListener('focus', keepInputVisible);
+  window.addEventListener('resize', keepInputVisible);
+} catch (e) {}
+
+/* ===== position:fixed 레이아웃 동적 패딩 (100vh 미지원 WebView 대응 + 키보드 대응) ===== */
+function adjustChatLayout() {
+  try {
+    var h = document.querySelector('header');
+    var f = document.querySelector('form');
+    var m = document.getElementById('messages');
+    if (!h || !f || !m) return;
+    m.style.paddingTop = h.offsetHeight + 'px';
+    m.style.paddingBottom = f.offsetHeight + 'px';
+  } catch (e) {}
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', adjustChatLayout);
+} else {
+  adjustChatLayout();
+}
+window.addEventListener('load', adjustChatLayout);
+window.addEventListener('resize', adjustChatLayout);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', adjustChatLayout);
+  window.visualViewport.addEventListener('scroll', adjustChatLayout);
+}
+</script>
+</body>
+</html>

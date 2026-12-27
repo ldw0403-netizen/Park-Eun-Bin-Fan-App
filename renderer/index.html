@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Bining</title>
+<style>
+/* ══════════ 원본 Bining 색상 체계 (APK에서 추출) ══════════ */
+:root {
+  --pink: #fa0587;
+  --pink-dark: #e91b7d;
+  --bg: #fff7fa;
+  --card: #ffffff;
+  --pink-border: #ffd6e8;
+  --pink-soft: #fff0f6;
+  --text: #3a3a3a;
+  --gray: #9aa0a6;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: 'Malgun Gothic', -apple-system, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  background: var(--bg); color: var(--text);
+  line-height: 1.45;
+  display: flex; flex-direction: column;
+  user-select: none;
+  overscroll-behavior: none;                    /* 화면 밀림·고무줄 효과(마우스 끌기 포함) 차단 */
+  touch-action: pan-y;                          /* 세로 스와이프만 허용, 나머지 제스처 차단 */
+}
+
+/* ══════════ 앱 프레임: 노스크롤(NO-SCROLL) 고정 레이아웃 + 고정 하단 탭바 ══════════ */
+#app { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.page { flex: 1 1 auto; min-height: 0; overflow: hidden; display: none; }   /* 바깥 창 스크롤 원천 차단 */
+.page.active { display: flex; flex-direction: column; }
+/* 노스크롤: 목록형 화면(더보기)은 화면 컨테이너 '내부' 스크롤만 허용 — 창 스크롤바 없음 */
+#more { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* 노스크롤 강조: 메인 문서의 모든 스크롤바를 완전히 숨김 (원본 모바일 앱처럼 휠/터치로만 스크롤) */
+::-webkit-scrollbar { width: 0; height: 0; display: none; }
+#home, #more, #drawer .drawer-body { scrollbar-width: none; }
+
+/* ══════════ 드래그 차단 — 화면·요소·이미지 마우스 끌기 완전 금지 ══════════
+   1) 이미지: draggable=false + -webkit-user-drag:none (끌어당겨 고스트 이미지 뜨는 것 차단)
+   2) 요소 전체: user-select 유지(텍스트 클릭은 가능하되 선택·드래그 없음) */
+img, a, button, .card, .hero, .hero-img, .hero-logo, .signature, .cafe-banner,
+.feature-grid, .feature-wrap, .home-header, .hdr-btn, .special-center, .tabbar {
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ══════════ 하단 탭바 — 원본 APK 실측 기준 재구성 ══════════
+   스트립 이미지(952×117)를 재구성해 원본 설계 비율로 표시:
+   아이콘 밴드 54px(렌더 ~23px)·라벨 22px(렌더 ~9.3px)·상패딩 21·하패딩 6 —
+   원본 안드로이드 앱 실측(아이콘 ~23px·라벨 ~9.5px·상 9px·하 2.4px)과 일치.
+   탭 중심은 이미지 균등 5분할(95.2/285.6/476/666.4/856.8)에 정렬되며,
+   클릭 히트존도 renderer.js에서 이미지 기준 5분할로 계산해 1:1 대응. */
+#tabbar {
+  flex: 0 0 auto;
+  background: #fff;
+  border-top: 1px solid var(--pink-border);
+  box-shadow: 0 -2px 10px rgba(250,5,135,.08);
+  padding: 0 8px 0;   /* 상하 패딩은 이미지 내부 비율에 포함 — 외부 패딩 제거 */
+  width: 100%;
+}
+#tabbar img {
+  display: block;
+  width: 100%;            /* 원본: fillMaxWidth — 좌우 8px 패딩으로 균등 배치 유지 */
+  height: auto;
+  aspect-ratio: 952 / 117; /* 재구성 탭바 스트립 비율(원본 설계 실측 기준) */
+  object-fit: contain;
+}
+
+/* ══════════ 홈 화면 (원본 순서: 헤더 → 히어로 → 팬카페 → 6카드그리드+중앙 원형 → 시그니처) ══════════ */
+#home { width: 100%; overflow: hidden; position: relative; }   /* 홈은 스케일러로 항상 한 화면 — 스크롤 없음 */
+
+/* 노스크롤 피트 스케일러: 홈 전체를 420px 설계 폭 스테이지에 담고,
+   임의의 창 크기(가로·세로 비율이 달라져도)에 맞춰 등비 축소/확대해 한 화면에 딱 맞춤.
+   요소 배치·비율은 설계값 그대로 유지되고 스크롤바는 절대 생기지 않음 (지시 1번). */
+#homeScale {
+  position: absolute; top: 0; left: 0;
+  width: 420px;                    /* 설계 폭 — APK 실측 마진 22px 기준 */
+  transform-origin: top left;
+}
+
+/* 상단 헤더 (final_header.png 원본 비율) — 좌측 ≡ / 우측 🔍 버튼
+   원본: Image(ic_search, size 23dp) — 배경 박스·테두리 없이 순수 아이콘 단일 레이어 */
+.home-header { position: relative; width: 100%; }
+.home-header img { display: block; width: 100%; height: auto; aspect-ratio: 900/119; object-fit: cover; }
+.hdr-btn {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 30px; height: 30px; border: none; background: none;   /* 원본대로 배경·테두리 없음 — 이중 레이어 해소 */
+  border-radius: 0; cursor: pointer; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  z-index: 5; pointer-events: auto;           /* 클릭 보장: 오버레이가 위에 있어도 클릭 가능 */
+  -webkit-app-region: no-drag;                 /* 드래그 영역 제외 */
+  transition: transform .15s ease;
+}
+.hdr-btn:hover { transform: translateY(-50%) scale(1.12); }
+.hdr-btn:active { transform: translateY(-50%) scale(.9); }
+.hdr-btn img { width: 23px; height: 23px; display: block; }   /* 원본 size(23dp) */
+#menuBtn { left: 16px; }
+#searchBtn { right: 16px; }
+
+/* 히어로 영역 (hero_fade 크로스페이드 + 날씨 오버레이) — 라운드스퀘어 적용 */
+.hero {
+  position: relative; width: auto; overflow: hidden;
+  background: #ffe9f2;
+  aspect-ratio: 900 / 510;                       /* APK 실측 사진 비율 1.763 ≈ 프레임 720×409(1.76)·에셋 900×510 */
+  margin: 10px 22px 10px;                        /* 섹션 간격 통일(10px): 헤더-히어로·히어로-카페 */
+  border-radius: 16px;                           /* 카드 모서리 통일(16px) */
+  box-shadow: 0 3px 12px rgba(250,5,135,.14);
+}
+/* v1.0.5-adaptive: 히어로 비율 적응형 맞춤 — 프레임/사진 비율 차가 거의 없을 때(±2%)만 cover로 꽉 채우고,
+   차이가 있으면 contain으로 전체 보기(얼굴·머리·주요 피사체 잘림 방지)하며,
+   남는 좌우/상하 여백은 같은 사진을 확대한 블러 배경(.hero-blur)으로 채운다.
+   .hero가 overflow:hidden + border-radius를 유지하므로 블러 배경은 프레임 밖으로 넘치지 않는다. */
+/* v1.0.5-crossfade-unit: 각 사진의 (블러 배경 + 사진) 쌍을 하나의 스택 단위로 겹겹이 쌓는다.
+   A쌍(z 1/2) < B쌍(z 3/4) — 전환 시 이전 사진의 블러/맞춤 상태가 새 사진 위에 잔상처럼 남지 않고
+   사진 쌍 전체(블러+포함 맞춤 포함)가 새 사진 기준으로 함께 크로스페이드된다. */
+.hero .hero-blur {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center center;
+  image-orientation: from-image;
+  opacity: 0; transition: opacity 1s ease;
+  z-index: 0; pointer-events: none;
+  transform: translateZ(0) scale(1.08);
+  filter: blur(18px) brightness(.55) saturate(1.05);
+  will-change: opacity;
+}
+.hero .hero-blur.show { opacity: 1; }
+.hero #heroBlurA { z-index: 1; }
+.hero #heroImgA  { z-index: 2; }
+.hero #heroBlurB { z-index: 3; }
+.hero #heroImgB  { z-index: 4; }
+.hero .hero-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center center;
+  image-orientation: from-image;
+  opacity: 0; transition: opacity 1s ease;
+  z-index: 1;
+}
+.hero .hero-img.show { opacity: 1; }
+
+/* 히어로 위젯 세트 (원본 HeroWidget buildBitmap 그대로): 시계 위 + 날씨 아래 3줄 구성
+   원본 수치 — 위치: 좌측 w×4.7%·하단 h×5.5% / 폭: w×62% / 시계 26sp medium / 날짜 15sp / 정보 13sp / 반투명(0.85)
+   시인성 개선(위치·구성 동일 유지): 시계/날씨 대비·그림자·배경 톤만 강화 — 우측 로고에 눌려 안 보이던 문제 해소 */
+.hero .hero-widget {
+  position: absolute; left: 4.7%; bottom: 5.5%; z-index: 6;
+  max-width: 62%;
+  display: flex; flex-direction: column; gap: 5px;
+  opacity: .85;                                       /* 원본 setAlpha(0.85) */
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.hero .clock-block {
+  text-shadow: 0 1px 2px rgba(46,16,32,.85), 0 2px 6px rgba(46,16,32,.6), 0 0 8px rgba(46,16,32,.4);   /* 다중 그림자 — 밝은 배경에서도 흰 글씨 대비 확보 */
+}
+.hero .clock-time {
+  font-size: clamp(17px, 4.6vw, 26px);               /* 원본 시계 26sp sans-serif-medium */
+  font-weight: 700; color: #fff; line-height: 1.1;   /* medium→700 가독 강화 */
+  letter-spacing: .5px;
+}
+.hero .clock-date {
+  font-size: clamp(10px, 2.7vw, 15px);               /* 원본 날짜 15sp */
+  font-weight: 600; color: #fff; line-height: 1.25; margin-top: 2px;
+}
+.hero .weather-overlay {
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(255,255,255,.92);                /* .78 → .92 — 반투명 손실 줄여 글씨 대비 상승 */
+  border-radius: 999px; padding: 4px 11px 4px 8px;
+  box-shadow: 0 2px 10px rgba(0,0,0,.22), inset 0 0 0 1px rgba(161,57,111,.08);   /* 외곽 그림자+얇은 테두리로 위젯 윤곽 선명화 */
+  cursor: pointer; max-width: 100%;
+  backdrop-filter: blur(6px) saturate(1.1);          /* 블러+채도로 배경 간섭 감소 */
+  margin-top: 2px;                                    /* 시계와 세트 간격 */
+}
+.hero .weather-overlay .wicon { font-size: 15px; line-height: 1; }
+.hero .weather-overlay .wtext {
+  font-size: clamp(9.5px, 2.9vw, 13px); font-weight: 700; color: #8f2d63;   /* 600→700, 진한 자주 — 연분홍 배경 위 대비 강화 */
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hero .weather-overlay:hover { background: rgba(255,255,255,.95); }
+
+/* 중앙 로고 (원본 hero_logo) */
+.hero .hero-logo {
+  position: absolute; top: 8%; left: 50%; transform: translateX(-50%);
+  width: 52%; max-width: 240px; z-index: 5; opacity: .96;
+  pointer-events: none;
+}
+
+/* ══════════ 팬카페 카드 — APK 원본 에셋(final_cafe.png) 그대로 ══════════
+   APK 실측(1440px 화면): 카드 x77-1364(히어로와 동일 마진)·높이 435px(→420px 창 127px),
+   에셋 final_cafe.png(665×227, 비율 2.93)과 일치 — 사진 + 민트 그린 캡션 바 일체형 배너. */
+.cafe-banner { padding: 0 22px; }
+.cafe-banner .cafe-link {
+  display: block; border-radius: 16px; overflow: hidden;
+  box-shadow: 0 3px 12px rgba(250,5,135,.10); cursor: pointer;
+  transition: transform .15s ease;
+  text-decoration: none;
+}
+.cafe-banner .cafe-link:active { transform: scale(.98); }
+.cafe-banner .cafe-link img { display: block; width: 100%; height: auto; aspect-ratio: 665 / 265; object-fit: cover; object-position: center 38%; } /* v1.1.3 배너 높이 확대(128→150px) */
+
+/* ══════════ 6카드 피처 그리드 + 중앙 원형 — APK 원본 FeatureGrid ══════════
+   APK 실측(1440px 화면): 그리드 x77-1364·y1620-2478(858px) — 에셋 final_features.png
+   (700×482, 비율 1.45)와 동일 구성: 3행×2열 카드 + 중앙 원형(스페셜 동영상·PikPak).
+   카드 배치(APK 그대로): 사진|GIF / 음악|(원형)|영상 / 인스타|유튜브.
+   ※ 이전 판의 '포스터'(hero_fade 프레임 재순환)는 이 영역을 잘못 대체한 것이므로 제거 —
+   페이드 화면 이중 표시 문제 해소. */
+.feature-grid {
+  position: relative;
+  margin: 10px 22px 8px;                   /* 카페-그리드 10px 통일, 그리드-시그니처는 시그니처 상패딩과 합쳐 14px */
+  aspect-ratio: 700 / 560;                 /* v1.1.3 카드 섹션 높이 확대(259→301px), 이미지 cover로 왜곡 방지 */
+}
+.feature-grid .grid-img {
+  display: block; width: 100%; height: 100%; object-fit: fill;
+  border-radius: 16px;
+  box-shadow: 0 3px 12px rgba(250,5,135,.14);
+}
+.feature-grid .grid-hit {
+  position: absolute;                      /* 카드별 투명 히트 영역 (컴포지트 실측 %) */
+  border: none; background: none; padding: 0; cursor: pointer;
+  border-radius: 14px;
+}
+.feature-grid .grid-hit:active { background: rgba(255,255,255,.14); }
+.feature-grid .grid-circle {
+  position: absolute;                      /* 중앙 원형: 스페셜 동영상 — APK 실측 링 x28.3-64.4%·y17.9-74.9%(원형+알약 포함) */
+  left: 28%; top: 19%; width: 36.5%; height: 54%; /* v1.1.3 그리드 확대에 맞춰 원형 위치/크기 조정 */
+  border: none; background: none; padding: 0; cursor: pointer;
+  border-radius: 50% 50% 24px 24px;
+  z-index: 2;
+}
+.feature-grid .grid-circle:active { background: rgba(255,255,255,.18); border-radius: 50% 50% 24px 24px; }
+
+/* 시그니처 (final_signature.png → PikPak 링크) — 메뉴바 사이즈화 (4차 지시 1번)
+   박스를 최상단 메뉴바(420×55.5px)와 같은 높이의 밴드로: 이미지 폭 86%→100%(376px),
+   패딩 9/12px → 박스 높이 55.4px ≒ 메뉴바 55.5px. 문구 약 1.9배(APK 원본 대비).
+   탭바 간격: 하단 패딩 12px + 스케일러 여유(약 7px)로 답답하지 않게 유지. */
+.signature { padding: 6px 22px 10px; margin-bottom: 4px; }   /* 그리드와 14px, 탭바와 14px로 간격 균형 */
+.signature img {
+  display: block; width: 100%; margin: 0 auto; height: auto;   /* 콘텐트 폭(376px) 꽉 채움 */
+  aspect-ratio: 952/87; object-fit: contain;
+  cursor: pointer;
+}
+
+/* ══════════ 공통: 섹션 타이틀 ══════════ */
+.section-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px 8px;
+}
+.section-head h2 { font-size: 16px; font-weight: 800; color: var(--pink-dark); letter-spacing: -.3px; }
+.section-head .cnt { font-size: 12px; color: var(--gray); background: #fff; border: 1px solid var(--pink-border); border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
+
+/* 로딩/빈 상태 */
+.state-box { text-align: center; color: var(--gray); font-size: 13px; padding: 28px 12px; line-height: 1.7; }
+.state-box b { color: var(--pink-dark); }
+
+/* ══════════ 날씨 간소화 팝업 (시작 시 1회): 상단 날씨 영역 위 소형 팝업 ══════════ */
+#weatherPopup {
+  position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+  z-index: 40;
+  background: rgba(255,255,255,.97);
+  border: 1.5px solid var(--pink-border);
+  border-radius: 16px;
+  box-shadow: 0 6px 22px rgba(250,5,135,.22);
+  padding: 10px 14px 9px;
+  min-width: 210px; max-width: 86%;
+  display: none;
+  animation: popIn .35s ease;
+}
+#weatherPopup.show { display: block; }
+@keyframes popIn { from { opacity: 0; transform: translateX(-50%) translateY(-8px);} to { opacity: 1; transform: translateX(-50%) translateY(0);} }
+#weatherPopup .wp-title { font-size: 11px; color: var(--gray); font-weight: 700; text-align: center; margin-bottom: 4px; }
+#weatherPopup .wp-row { display: flex; align-items: center; gap: 8px; }
+#weatherPopup .wp-row .wicon { font-size: 20px; }
+#weatherPopup .wp-now { font-size: 20px; font-weight: 800; color: var(--pink-dark); }
+#weatherPopup .wp-loc { font-size: 10.5px; color: var(--gray); margin-left: auto; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#weatherPopup .wp-tomorrow { font-size: 11.5px; color: var(--text); margin-top: 5px; border-top: 1px dashed var(--pink-border); padding-top: 5px; display: flex; align-items: center; gap: 6px; }
+#weatherPopup .wp-close {
+  position: absolute; top: -9px; right: -9px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--pink); color: #fff; border: 2px solid #fff;
+  font-size: 12px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(250,5,135,.4);
+}
+#weatherPopup .wp-close:active { transform: scale(.9); }
+
+/* ══════════ 사이드 메뉴(드로어) — 원본 Menu21 ══════════ */
+#drawerOverlay {
+  position: fixed; inset: 0; background: rgba(58,26,46,.38);
+  z-index: 80; display: none;
+}
+#drawerOverlay.show { display: block; }
+#drawer {
+  position: fixed; top: 0; bottom: 0; left: 0;
+  width: min(84vw, 340px);
+  background: var(--bg);
+  z-index: 81;
+  transform: translateX(-102%);
+  transition: transform .28s cubic-bezier(.22,.8,.3,1);
+  display: flex; flex-direction: column;
+  box-shadow: 6px 0 24px rgba(58,26,46,.18);
+  overflow: hidden;
+}
+#drawer.show { transform: translateX(0); }
+#drawer .drawer-head {
+  position: relative; flex: 0 0 auto;
+}
+#drawer .drawer-head img { display: block; width: 100%; height: auto; aspect-ratio: 700/225; object-fit: cover; }
+#drawer .drawer-close {
+  position: absolute; top: 6px; right: 6px;
+  width: 30px; height: 30px; border: none; border-radius: 50%;
+  background: rgba(255,255,255,.85); color: var(--pink-dark);
+  font-size: 14px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 5px rgba(0,0,0,.15);
+  z-index: 2;
+}
+#drawer .drawer-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding: 6px 10px 10px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+/* 세로 메뉴 리스트 — 원본 Menu21: [원형 아이콘 + 메뉴명 + '›'] 행 (padding 16, 16sp Medium #3C3C3C, › 26sp #FFD6E8)
+   간격 확대: 행 세로 여백 14px 추가 + 아이콘 38px — 여유로운 리스트, 마지막 항목 잘림 방지(하단 패딩) */
+#drawer .circle-grid {
+  display: flex; flex-direction: column;
+  padding: 8px 0 10px;                            /* 위아래 여백 */
+}
+#drawer .menu-item {
+  display: flex; align-items: center; gap: 0;
+  border: none; background: none; padding: 11px 16px;   /* 세로 패딩 — 11행 완결(마지막 항목 잘림 방지) */
+  cursor: pointer; width: 100%; text-align: left;
+}
+#drawer .menu-item:active { background: var(--pink-soft); }
+#drawer .menu-item img {
+  display: block; width: 38px; height: 38px;      /* 원형 아이콘 확대 */
+  border-radius: 50%; aspect-ratio: 1; flex: 0 0 auto;
+}
+#drawer .menu-item .m-name {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 16px; font-weight: 500; color: #3c3c3c;   /* 원본 16sp Medium */
+  padding: 0 18px; line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#drawer .menu-item .m-arr {
+  color: #ffd6e8; font-size: 26px; font-weight: 400; line-height: 1;   /* 원본 › 26sp */
+  flex: 0 0 auto; font-family: -apple-system, 'Segoe UI', sans-serif;
+}
+#drawer .drawer-cap {
+  flex: 0 0 auto; padding: 4px 0 0;
+}
+#drawer .drawer-cap img { display: block; width: 100%; height: auto; aspect-ratio: 1416/190; object-fit: contain; }
+
+/* ══════════ 검색 오버레이 — 원본 IntegratedSearchPage ══════════ */
+#searchOverlay {
+  position: fixed; inset: 0; z-index: 90;
+  background: var(--bg);
+  display: none; flex-direction: column;
+}
+#searchOverlay.show { display: flex; }
+#searchOverlay .search-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px;
+  background: #fff;
+  border-bottom: 1px solid var(--pink-border);
+}
+#searchOverlay .search-head .back {
+  border: none; background: none; color: var(--pink-dark);
+  font-size: 22px; font-weight: 700; cursor: pointer; line-height: 1;
+  padding: 4px 10px; border-radius: 10px;
+}
+#searchOverlay .search-head .back:active { background: var(--pink-soft); }
+#searchOverlay .search-head input {
+  flex: 1; border: 1.5px solid var(--pink-border); border-radius: 18px;
+  padding: 8px 14px; font-size: 13.5px; outline: none; background: #fff;
+}
+#searchOverlay .search-head input:focus { border-color: var(--pink-dark); }
+#searchOverlay .search-banner { padding: 14px 14px 6px; }
+#searchOverlay .search-banner img {
+  display: block; width: 100%; height: auto;
+  aspect-ratio: 800/275; object-fit: cover; border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(250,5,135,.10);
+}
+#searchOverlay .search-hint {
+  padding: 10px 22px; color: var(--gray); font-size: 11.5px; line-height: 1.6;
+}
+/* [네이버] / [구글] 검색 엔진 버튼 2종 — Edge 기준 실행 */
+#searchOverlay .engine-row {
+  display: flex; gap: 10px; padding: 6px 16px 4px;
+}
+#searchOverlay .engine-btn {
+  flex: 1; border: none; border-radius: 14px; padding: 12px 0;
+  font-size: 15px; font-weight: 800; color: #fff; cursor: pointer;
+  box-shadow: 0 3px 10px rgba(58,26,46,.14);
+  transition: transform .15s ease;
+}
+#searchOverlay .engine-btn:active { transform: scale(.97); }
+#searchOverlay .engine-btn.naver { background: #03c75a; }     /* 네이버 그린 */
+#searchOverlay .engine-btn.google { background: #4285f4; }     /* 구글 블루 */
+#searchOverlay .quick-row {
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px;
+}
+#searchOverlay .quick-row button {
+  border: 1.5px solid var(--pink-border); background: #fff; color: var(--pink-dark);
+  font-size: 12px; font-weight: 700; border-radius: 999px; padding: 7px 13px; cursor: pointer;
+}
+#searchOverlay .quick-row button:active { background: var(--pink-soft); }
+
+/* ══════════ WebView 페이지 (스케줄/채팅/공지 — 가용 영역 전체 사용) ══════════ */
+.page.webview-page { padding: 0; display: none; flex-direction: column; }
+.page.webview-page.active { display: flex; }
+.webview-wrap { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+.webview-wrap iframe { flex: 1; border: 0; width: 100%; height: 100%; min-height: 0; }
+/* iframe 로드 실패 시 부모가 띄우는 오류 오버레이 — 빈 화면 방지 */
+.frame-error { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg); color: var(--text); font-size: 14px; font-weight: 700; text-align: center; padding: 24px; z-index: 5; }
+.frame-error.show { display: flex; }
+.frame-error button { border: none; border-radius: 999px; background: linear-gradient(135deg,#fa0587,#ff7fbf); color: #fff; font-weight: 700; font-size: 13px; padding: 10px 22px; cursor: pointer; }
+
+/* ══════════ 토스트 ══════════ */
+#toast {
+  position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
+  background: rgba(0,0,0,.72); color: #fff; font-size: 12px;
+  padding: 8px 14px; border-radius: 18px; z-index: 99;
+  display: none; max-width: 86%; text-align: center;
+}
+#toast.show { display: block; }
+
+/* ══════════ 스크롤바: 노스크롤 정책 (전역 숨김 규칙이 상단에서 적용됨) ══════════ */
+</style>
+</head>
+<body>
+  <div id="app">
+    <!-- ══════ 홈 (원본 순서: 헤더→히어로→팬카페→6카드그리드+중앙원형→시그니처) ══════ -->
+    <div id="home" class="page active">
+      <!-- 노스크롤 스케일러 스테이지: 420px 설계 폭 → 임의 창 크기에 등비 피트 (지시 1번) -->
+      <div id="homeScale">
+      <div class="home-header">
+        <img draggable="false" src="../resources/img/final_header.png" alt="박은빈 Bining 상단 헤더">
+        <button class="hdr-btn" id="menuBtn" title="메뉴 열기" aria-label="메뉴 열기">
+          <img draggable="false" src="../resources/img/ic_menu.png" alt="메뉴">
+        </button>
+        <button class="hdr-btn" id="searchBtn" title="검색" aria-label="검색">
+          <img draggable="false" src="../resources/img/ic_search.png" alt="검색">
+        </button>
+      </div>
+
+      <!-- 히어로 + 시계·날씨 위젯(원본 HeroWidget: 시계/날짜/날씨 3줄 세트, 좌하단 배치) + 크로스페이드 -->
+      <div class="hero" id="heroBox">
+        <img draggable="false" class="hero-blur show" id="heroBlurA" alt="">
+        <img draggable="false" class="hero-img show" id="heroImgA" src="../resources/img/final_hero.png" alt="박은빈 메인 이미지">
+        <img draggable="false" class="hero-blur" id="heroBlurB" alt="">
+        <img draggable="false" class="hero-img" id="heroImgB" alt="">
+        <img draggable="false" class="hero-logo" src="../resources/img/hero_logo.png" alt="Bining logo">
+        <!-- 원본 HeroWidget 세트: 시계 위젯(26sp 시계 + 15sp 날짜) + 날씨 위젯 — 좌우 균형 잡힌 한 덩어리 -->
+        <div class="hero-widget" id="heroWidget" title="날씨 지역 설정">
+          <div class="clock-block" id="clockBlock">
+            <div class="clock-time" id="clockTime">--:--</div>
+            <div class="clock-date" id="clockDate"></div>
+          </div>
+          <div class="weather-overlay" id="weatherOverlay">
+            <span class="wicon" id="wIcon">📡</span>
+            <span class="wtext" id="wText">날씨 지역을 설정해 주세요</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 팬카페 배너 (APK 원본 에셋: 사진 + 민트 그린 캡션 바 일체형 — final_cafe.png) -->
+      <div class="cafe-banner">
+        <a class="cafe-link" id="cafeLink" title="박은빈 공식 팬카페로 바로가기">
+          <img draggable="false" src="../resources/img/final_cafe.png" alt="박은빈 공식 팬카페 — 언제나 함께하는 소중한 빙고들의 공간">
+        </a>
+      </div>
+
+
+
+      <!-- 6카드 피처 그리드 + 중앙 원형 (APK 원본 FeatureGrid: 사진·GIF·음악·영상·인스타·유튜브 + 스페셜 동영상) -->
+      <div class="feature-grid" id="featureGrid">
+        <img draggable="false" class="grid-img" src="../resources/img/final_features.png" alt="사진·GIF·음악·영상·인스타·유튜브 카드 6종">
+        <button class="grid-hit" data-feature="1" style="left:0.5%;top:1%;width:47%;height:31%" title="비닝 사진" aria-label="비닝 사진"></button>
+        <button class="grid-hit" data-feature="2" style="left:52.5%;top:1%;width:47%;height:31%" title="비닝 GIF" aria-label="비닝 GIF"></button>
+        <button class="grid-hit" data-feature="4" style="left:0.5%;top:33.5%;width:47%;height:31%" title="비닝 음악" aria-label="비닝 음악"></button>
+        <button class="grid-hit" data-feature="3" style="left:52.5%;top:33.5%;width:47%;height:31%" title="비닝 영상" aria-label="비닝 영상"></button>
+        <button class="grid-hit" data-feature="5" style="left:0.5%;top:67%;width:47%;height:32%" title="비닝 인스타" aria-label="비닝 인스타"></button>
+        <button class="grid-hit" data-feature="6" style="left:52.5%;top:67%;width:47%;height:32%" title="비닝 유튜브" aria-label="비닝 유튜브"></button>
+        <button class="grid-circle" data-feature="7" title="스페셜 동영상" aria-label="스페셜 동영상"></button>
+      </div>
+
+      <!-- 시그니처 (PikPak 링크) — APK에서 홈은 시그니처에서 끝남(포스터 없음) / 확대 개편 (지시 2번) -->
+      <div class="signature">
+        <img draggable="false" id="signatureImg" src="../resources/img/final_signature.png" alt="언제나 내 길을 밝혀주는 은빈, 그리고 빙고.">
+      </div>
+      </div><!-- /homeScale -->
+
+      <!-- 날씨 간소화 팝업 (시작 시 1회) — 스케일러 밖 오버레이: 창 좌표 그대로 -->
+      <div id="weatherPopup">
+        <button class="wp-close" id="wpClose" title="닫기">✕</button>
+        <div class="wp-title" id="wpTitle">Bining 날씨</div>
+        <div class="wp-row">
+          <span class="wicon" id="wpIcon">🌡️</span>
+          <span class="wp-now" id="wpNow">--°</span>
+          <span class="wp-loc" id="wpLoc"></span>
+        </div>
+        <div class="wp-tomorrow"><span id="wpTIcon">📅</span><span id="wpTomorrow">내일 예보 불러오는 중…</span></div>
+      </div>
+    </div>
+
+    <!-- ══════ 스케줄/채팅/공지 — 원본 HTML 로드 (가용 영역 전체) ══════ -->
+    <div id="schedule" class="page webview-page"><div class="webview-wrap"></div></div>
+    <div id="chat" class="page webview-page"><div class="webview-wrap"></div></div>
+    <div id="notice" class="page webview-page"><div class="webview-wrap"></div></div>
+
+    <!-- ══════ 더보기 ══════ -->
+    <div id="more" class="page"></div>
+  </div>
+
+  <!-- 하단 탭바 -->
+  <div id="tabbar">
+    <img draggable="false" id="tabbarImg" src="../resources/img/final_bottom_nav_ko_0.png" alt="Home, Schedule, Chat, Notice, More">
+  </div>
+
+  <!-- ══════ 사이드 메뉴(드로어) — 원본 Menu21 ══════ -->
+  <div id="drawerOverlay"></div>
+  <div id="drawer">
+    <div class="drawer-head">
+      <img draggable="false" src="../resources/img/menu_header_reference_clean.png" alt="박은빈 Bining">
+      <button class="drawer-close" id="drawerClose" title="메뉴 닫기">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="circle-grid" id="circleGrid"></div>
+    </div>
+    <div class="drawer-cap">
+      <img draggable="false" src="../resources/img/menu_footer_reference_clean.png" alt="Bining menu footer">
+    </div>
+  </div>
+
+  <!-- ══════ 검색 오버레이 — 원본 IntegratedSearchPage (네이버·구글 2버튼, Edge 기준 실행) ══════ -->
+  <div id="searchOverlay">
+    <div class="search-head">
+      <button class="back" id="searchBack" title="뒤로">‹</button>
+      <input type="text" id="searchInput" placeholder="박은빈 검색…" enterkeyhint="search">
+    </div>
+    <div style="flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;">
+      <div class="search-banner">
+        <img draggable="false" src="../resources/img/search_banner_pink.png" alt="박은빈 Bining 투명 이미지">
+      </div>
+      <div class="search-hint">검색어를 입력하고 [네이버] 또는 [구글] 버튼을 누르세요.<br>Microsoft Edge(엣지) 브라우저로 검색이 열립니다.</div>
+      <div class="engine-row">
+        <button id="btnNaver" class="engine-btn naver">네이버</button>
+        <button id="btnGoogle" class="engine-btn google">구글</button>
+      </div>
+      <div class="quick-row">
+        <button data-q="박은빈">박은빈</button>
+        <button data-q="박은빈 데일리">박은빈 데일리</button>
+        <button data-q="박은빈 인터뷰">박은빈 인터뷰</button>
+        <button data-q="박은빈 무대">박은빈 무대</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="inline-assets.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
