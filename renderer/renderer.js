@@ -52,6 +52,8 @@ const LANG = {
     settings: '날씨 지역 설정', language: '언어 / Language',
     appInfo: '앱 정보', version: '버전',
     links: '링크 모음', contact: '문의 / 제안',
+    updateCheck: '업데이트 확인', updateChecking: '확인 중…',
+    updateLatest: '최신 버전입니다', updateNew: '새 버전', updateFail: '확인 실패 — 다시 눌러주세요',
     weatherLoading: '날씨 수신 중…', setRegionPrompt: '날씨 지역을 설정해 주세요',
     gpsFail: 'GPS·IP 위치 조회 실패', emailInquiry: '이메일 문의', telegram: 'Telegram',
     contactIntro: '문의나 앱에 대한 의견을 편하게 보내주세요.',
@@ -77,6 +79,8 @@ const LANG = {
     settings: 'Weather Region Settings', language: 'Language',
     appInfo: 'App Info', version: 'Version',
     links: 'Link Collection', contact: 'Contact / Feedback',
+    updateCheck: 'Check for Updates', updateChecking: 'Checking…',
+    updateLatest: 'You are up to date', updateNew: 'New version', updateFail: 'Check failed — tap to retry',
     weatherLoading: 'Loading weather…', setRegionPrompt: 'Set a region to show weather here',
     gpsFail: 'GPS/IP location failed', emailInquiry: 'Email Inquiry', telegram: 'Telegram',
     contactIntro: 'Send us your questions or feedback about the app.',
@@ -102,6 +106,8 @@ const LANG = {
     settings: '天気・地域設定', language: '言語 / Language',
     appInfo: 'アプリ情報', version: 'バージョン',
     links: 'リンク集', contact: 'お問い合わせ / ご提案',
+    updateCheck: 'アップデート確認', updateChecking: '確認中…',
+    updateLatest: '最新バージョンです', updateNew: '新バージョン', updateFail: '確認失敗 — もう一度押してください',
     weatherLoading: '天気取得中…', setRegionPrompt: '地域を設定すると天気を表示します',
     gpsFail: 'GPS・IP位置情報の取得に失敗', emailInquiry: 'メールでのお問い合わせ', telegram: 'Telegram',
     contactIntro: 'ご質問やアプリへのご意見をお気軽にお寄せください。',
@@ -127,6 +133,8 @@ const LANG = {
     settings: '天气 · 地区设置', language: '语言 / Language',
     appInfo: '应用信息', version: '版本',
     links: '链接汇总', contact: '咨询 / 建议',
+    updateCheck: '检查更新', updateChecking: '检查中…',
+    updateLatest: '已是最新版本', updateNew: '新版本', updateFail: '检查失败 — 请再点一次',
     weatherLoading: '天气接收中…', setRegionPrompt: '设置地区后此处将显示天气',
     gpsFail: 'GPS/IP 定位失败', emailInquiry: '邮件咨询', telegram: 'Telegram',
     contactIntro: '请随时发送您的问题或对应用的意见。',
@@ -148,7 +156,7 @@ const T = () => LANG[lang] || LANG.ko;
 
 // ═══════════════════ 2. 상수/데이터 (원본에서 추출) ═══════════════════
 const IMG = '../resources/img/';
-const APP_VERSION = '1.1.6';   // 빌드 버전 (EXE/APK 공통)
+const APP_VERSION = '1.1.7';   // 빌드 버전 (EXE/APK 공통)
 
 // 홈 카드 6장 (원본 CardItem 순서·타겟 그대로)
 const CARDS = [
@@ -552,7 +560,7 @@ function openWeatherSettings() {
   dlg.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(58,26,46,.35);display:flex;align-items:center;justify-content:center;padding:16px;';
   dlg.innerHTML = `
     <div style="background:#fff;border-radius:16px;max-width:360px;width:100%;height:86%;overflow:hidden;box-shadow:0 10px 30px rgba(250,5,135,.25);border:1.5px solid #ffd6e8;display:flex;flex-direction:column;">
-      <iframe id="weatherFrame" style="flex:1;border:0;width:100%;min-height:0;"></iframe>
+      <iframe id="weatherFrame" allow="geolocation" style="flex:1;border:0;width:100%;min-height:0;"></iframe>
       <button id="weatherDlgClose" style="flex:0 0 auto;border:none;background:#fff0f6;color:#e91b7d;font-weight:700;font-size:13px;padding:10px 0;width:100%;cursor:pointer;border-radius:0 0 16px 16px;">✕ 닫기</button>
     </div>`;
   document.body.appendChild(dlg);
@@ -859,6 +867,7 @@ function renderMorePage() {
   row('🔗', t.links, 'links');
   row('📣', t.notice, 'notice');
   row('ℹ️', t.appInfo, 'info');
+  rows.push(`<div class="more-row" data-act="update"><span class="mi">🔄</span><span class="mt">${t.updateCheck}</span><span class="upd-status"></span><span class="chev">›</span></div>`);
   row('✉️', t.contact, 'contact');
   more.innerHTML = `
     <div class="more-hero">
@@ -889,6 +898,7 @@ function renderMorePage() {
       .more-row .mi { font-size: 23px; width: 32px; text-align: center; line-height: 1.15; }
       .more-row .mt { flex: 1; font-size: 14px; font-weight: 600; color: #3a3a3a; }
       .more-row .chev { color: #e0a8c4; font-size: 18px; font-weight: 700; }
+      .upd-status { font-size: 11.5px; font-weight: 700; color: #fa0587; text-align: right; }
       .ver { text-align: center; font-size: 10.5px; color: #c9c2c7; padding: 10px 0 6px; border-top: 1px dashed #ffeaf2; margin-top: 4px; }
     </style>`;
   more.querySelectorAll('.more-row').forEach(r => {
@@ -898,6 +908,7 @@ function renderMorePage() {
       if (act === 'lang') chooseLanguage();
       if (act === 'notice') switchTab(3);
       if (act === 'info') showAppInfo();
+      if (act === 'update') checkForUpdate(r);
       if (act === 'contact') openContactPage();      // 문의/제안 → 이메일 복사 + Telegram (원본 ContactPage)
       if (act === 'links') openLinks();              // 링크 모음 → 사이트 등록·관리 화면 (원본 CustomLinksPage 복구)
     });
@@ -958,6 +969,48 @@ function openContactPage() {
 function showAppInfo() {
   const t = T();
   toast(`${t.appInfo} — Bining v${APP_VERSION} (Electron Portable)`, 4000);
+}
+
+// ═══════════════════ 14-1b. 업데이트 확인 (GitHub 최신 릴리즈 조회) ═══════════════════
+const UPDATE_API_URL = 'https://api.github.com/repos/ldw0403-netizen/Park-Eun-Bin-Fan-App/releases/latest';
+const UPDATE_PAGE_URL = 'https://github.com/ldw0403-netizen/Park-Eun-Bin-Fan-App/releases/latest';
+let updateState = 'idle'; // idle | checking | latest | new | fail
+function cmpVersion(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+}
+async function checkForUpdate(rowEl) {
+  const t = T();
+  const status = rowEl ? rowEl.querySelector('.upd-status') : null;
+  const setStatus = (txt) => { if (status) status.textContent = txt; };
+  if (updateState === 'new') { ext(UPDATE_PAGE_URL); return; } // 새 버전 표시 상태에선 다운로드 페이지 열기
+  if (updateState === 'checking') return;
+  updateState = 'checking';
+  setStatus(t.updateChecking);
+  try {
+    const txt = await bridgeFetchText(UPDATE_API_URL);
+    const d = JSON.parse(txt);
+    const tag = d && d.tag_name ? String(d.tag_name) : '';
+    if (!tag) throw new Error('no tag');
+    const latest = tag.replace(/^v/i, '');
+    if (cmpVersion(latest, APP_VERSION) > 0) {
+      updateState = 'new';
+      setStatus(`${t.updateNew} v${latest} ⬇`);
+      toast(`${t.updateNew} v${latest}`, 3600);
+    } else {
+      updateState = 'latest';
+      setStatus(`${t.updateLatest} (v${APP_VERSION})`);
+      toast(`${t.updateLatest} (v${APP_VERSION})`, 3200);
+    }
+  } catch (e) {
+    updateState = 'fail';
+    setStatus(t.updateFail);
+    toast(t.updateFail, 3600);
+  }
 }
 
 // ═══════════════════ 14-2. 링크 모음 — 원본 CustomLinksPage (사이트 등록·삭제·저장 화면) ═══════════════════

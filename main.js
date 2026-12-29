@@ -82,7 +82,7 @@ if (!app.requestSingleInstanceLock()) {
   return;
 }
 
-const APP_VERSION = '1.1.6'; // Windows 포터블 빌드 버전
+const APP_VERSION = '1.1.7'; // Windows 포터블 빌드 버전
 
 // ── 앱 로그 (포터블 폴더 내) ──
 const LOG_FILE = path.join(LOG_DIR, 'bining.log');
@@ -160,7 +160,7 @@ ipcMain.on('prefs-set', (_e, key, val) => {
 ipcMain.on('renderer-log', (_e, msg) => { log('[renderer] ' + msg); });
 // 공지/스케줄 데이터 fetch — file:// 렌더러는 CORS에 막히므로 메인 프로세스가 대신 가져온다.
 // 허용 호스트만 통과 (구글 시트/Apps Script).
-const FETCH_HOSTS = ['docs.google.com', 'script.google.com', 'script.googleusercontent.com'];
+const FETCH_HOSTS = ['docs.google.com', 'script.google.com', 'script.googleusercontent.com', 'api.github.com'];
 ipcMain.handle('fetch-text', async (_e, url) => {
   const u = new URL(String(url));
   if (u.protocol !== 'https:' || !FETCH_HOSTS.includes(u.hostname)) throw new Error('host not allowed');
