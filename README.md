@@ -3,16 +3,20 @@
 박은빈 팬을 위한 비공식 팬앱입니다. 홈 화면에서 페이드되는 사진, 공식 팬카페 바로가기, 사진·GIF·음악·영상·인스타·유튜브 링크, 스케줄, 채팅, 공지, 날씨를 한곳에서 볼 수 있습니다.
 
 - 제작: 기쁜날의왈츠
-- 현재 버전: **v1.1.9**
+- 현재 버전: **v1.2.0**
 - 플랫폼: Windows 설치형·포터블 EXE, Android APK
 
 ## 다운로드
 
 실행 파일은 이 저장소의 **Releases**에서 받으세요.
 
-- `Bining_v1.1.9_Windows_Setup.exe` — Windows 설치형 (자동 업데이트 지원)
-- `Bining_v1.1.9_Windows.exe` — Windows 포터블 (설치 없이 실행, 새 버전 알림 후 다운로드)
-- `Bining_v1.1.9.apk` — Android (새 버전 알림 후 다운로드·설치)
+- `Bining_v1.2.0_Windows_Setup.exe` — Windows 설치형 (자동 업데이트 지원)
+- `Bining_v1.2.0_Windows.exe` — Windows 포터블 (설치 없이 실행, 자동 업데이트는 앱 내부에서 처리)
+- `Bining_v1.2.0.apk` — Android (자동 업데이트는 앱 내부에서 다운로드·설치)
+
+## v1.2.0 변경점
+
+- 자동 업데이트를 전부 앱 내부에서 처리 (Windows 포터블·설치형, Android 모두 릴리즈 페이지로 나가지 않음)
 
 ## v1.1.9 변경점
 

@@ -17,7 +17,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // 렌더러는 비동기 IPC만 사용한다 (렌더러 블록 방지).
 contextBridge.exposeInMainWorld('bining', {
   platform: 'win32',
-  appVersion: '1.1.8',
+  appVersion: '1.2.0',
   // 포터블 단일 EXE는 NSIS 런처가 PORTABLE_EXECUTABLE_DIR을 설정한다.
   // 설치형(NSIS 설치본)은 이 값이 없어 설치형으로 구분된다.
   isPortable: !!process.env.PORTABLE_EXECUTABLE_DIR,
@@ -42,7 +42,7 @@ contextBridge.exposeInMainWorld('bining', {
   // 공지/스케줄 데이터 — 메인 프로세스 fetch (file:// CORS 우회)
   fetchText(url) { return ipcRenderer.invoke('fetch-text', String(url)); },
 
-  // 설치형 업데이트: Setup 다운로드 후 설치 파일 실행 (진행률은 onUpdateProgress)
+  // 업데이트 내부 처리: 설치형은 Setup 실행, 포터블은 새 exe 저장 후 실행 (진행률은 onUpdateProgress)
   downloadAndRunUpdate(url, fileName) {
     return ipcRenderer.invoke('download-and-run-update', String(url), String(fileName || ''));
   },

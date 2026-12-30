@@ -160,7 +160,7 @@ const T = () => LANG[lang] || LANG.ko;
 
 // ═══════════════════ 2. 상수/데이터 (원본에서 추출) ═══════════════════
 const IMG = '../resources/img/';
-const APP_VERSION = '1.1.9';   // 빌드 버전 (EXE/APK 공통)
+const APP_VERSION = '1.2.0';   // 빌드 버전 (EXE/APK 공통)
 
 // 홈 카드 6장 (원본 CardItem 순서·타겟 그대로)
 const CARDS = [
@@ -978,12 +978,12 @@ function showAppInfo() {
 
 // ═══════════════════ 14-1b. 업데이트 확인/자동체크 (GitHub 최신 릴리즈) ═══════════════════
 // 실행할 때마다 조용히 자동체크하고, 새 버전이면 하단 배너를 띄운다.
-// 배너/더보기 행을 누르면: APK는 네이티브 브리지로 .apk를 받아 설치 화면을 열고,
-// Windows 포터블은 .exe 직접 다운로드 링크를 외부 브라우저로 연다.
+// 배너/더보기 행을 누르면 전부 앱 내부에서 처리한다 (릴리즈 페이지/브라우저 연동 없음):
+// APK는 네이티브 브리지로 .apk를 받아 설치 화면을 열고, Windows 설치형은 Setup을
+// 받아 실행하며, 포터블은 새 exe를 앱 안에서 받아 저장하고 새 파일을 실행한다.
 const UPDATE_API_URL = 'https://api.github.com/repos/ldw0403-netizen/Park-Eun-Bin-Fan-App/releases/latest';
-const UPDATE_PAGE_URL = 'https://github.com/ldw0403-netizen/Park-Eun-Bin-Fan-App/releases/latest';
 let updateState = 'idle'; // idle | checking | latest | new | fail | downloading
-let updateInfo = null;    // { latest, apkUrl, apkName, exeUrl, pageUrl }
+let updateInfo = null;    // { latest, apkUrl, apkName, exeUrl, exeName, setupUrl, setupName }
 function cmpVersion(a, b) {
   const pa = String(a).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
   const pb = String(b).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -1008,9 +1008,9 @@ async function fetchLatestRelease() {
     apkUrl: apk ? apk.browser_download_url : '',
     apkName: apk ? String(apk.name) : 'Bining_update.apk',
     exeUrl: exe ? exe.browser_download_url : '',
+    exeName: exe ? String(exe.name) : 'Bining_Windows.exe',
     setupUrl: setup ? setup.browser_download_url : '',
-    setupName: setup ? String(setup.name) : 'Bining_Setup.exe',
-    pageUrl: (d && d.html_url) || UPDATE_PAGE_URL
+    setupName: setup ? String(setup.name) : 'Bining_Setup.exe'
   };
 }
 function setMoreUpdateStatus(txt) {
@@ -1044,11 +1044,15 @@ function setBannerText(txt) {
   const el = document.querySelector('#updateBanner .ub-text');
   if (el) el.textContent = txt;
 }
+let updateProgressHooked = false;
 function startUpdateInstall() {
   if (!updateInfo || updateState === 'downloading') return;
   const t = T();
   const isAndroid = !!(window.bining && bining.platform === 'android');
-  if (isAndroid && typeof bining.downloadAndInstallApk === 'function' && updateInfo.apkUrl) {
+  if (isAndroid) {
+    if (typeof bining.downloadAndInstallApk !== 'function' || !updateInfo.apkUrl) {
+      setBannerText(t.updateDlFail); setMoreUpdateStatus(t.updateDlFail); return;
+    }
     updateState = 'downloading';
     showUpdateBanner();
     setBannerText(t.updateDownloading + '… 0%');
@@ -1058,34 +1062,43 @@ function startUpdateInstall() {
     } catch (e) {
       updateState = 'new';
       setBannerText(t.updateDlFail);
+      setMoreUpdateStatus(t.updateDlFail);
     }
     return;
   }
-  // Windows 설치형: Setup 자산을 받아 설치 파일 실행까지
-  if (window.bining && bining.isPortable === false &&
-      typeof bining.downloadAndRunUpdate === 'function' && updateInfo.setupUrl) {
-    updateState = 'downloading';
-    showUpdateBanner();
-    setBannerText(t.updateDownloading + '… 0%');
-    setMoreUpdateStatus(t.updateDownloading + '…');
-    bining.downloadAndRunUpdate(updateInfo.setupUrl, updateInfo.setupName)
-      .then((r) => {
-        if (!r || !r.ok) {
-          updateState = 'new';
-          setBannerText(t.updateDlFail);
-          setMoreUpdateStatus(t.updateDlFail);
-        }
-      })
-      .catch(() => {
+  // Windows: 설치형은 Setup, 포터블은 새 exe — 둘 다 앱 내부 다운로드 후 실행
+  const portable = !!(window.bining && bining.isPortable);
+  const dlUrl = portable ? updateInfo.exeUrl : updateInfo.setupUrl;
+  const dlName = portable ? updateInfo.exeName : updateInfo.setupName;
+  if (!window.bining || typeof bining.downloadAndRunUpdate !== 'function' || !dlUrl) {
+    setBannerText(t.updateDlFail); setMoreUpdateStatus(t.updateDlFail); return;
+  }
+  if (!updateProgressHooked && typeof bining.onUpdateProgress === 'function') {
+    updateProgressHooked = true;
+    bining.onUpdateProgress((pct) => {
+      if (updateState !== 'downloading') return;
+      setBannerText(T().updateDownloading + '… ' + pct + '%');
+      setMoreUpdateStatus(T().updateDownloading + '… ' + pct + '%');
+    });
+  }
+  updateState = 'downloading';
+  showUpdateBanner();
+  setBannerText(t.updateDownloading + '… 0%');
+  setMoreUpdateStatus(t.updateDownloading + '… 0%');
+  bining.downloadAndRunUpdate(dlUrl, dlName)
+    .then((r) => {
+      if (!r || !r.ok) {
         updateState = 'new';
         setBannerText(t.updateDlFail);
         setMoreUpdateStatus(t.updateDlFail);
-      });
-    return;
-  }
-  // Windows 포터블: 자기 교체 불가 → 포터블 .exe 직접 다운로드 링크를 브라우저로
-  ext(updateInfo.exeUrl || updateInfo.setupUrl || updateInfo.pageUrl || UPDATE_PAGE_URL);
-  toast(t.updateDownloading + ' — v' + updateInfo.latest, 3600);
+      }
+      // 성공 시 메인 프로세스가 새 파일/설치 실행 후 앱을 종료한다
+    })
+    .catch(() => {
+      updateState = 'new';
+      setBannerText(t.updateDlFail);
+      setMoreUpdateStatus(t.updateDlFail);
+    });
 }
 // 네이티브(APK) 다운로드 진행/결과 콜백
 window.__biningUpdateProgress = function (pct) {

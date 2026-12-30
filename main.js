@@ -77,12 +77,16 @@ app.setPath('crashDumps', path.join(PORTABLE_DIR, 'temp'));
 app.setPath('logs', LOG_DIR);
 
 // 단일 인스턴스 잠금 (같은 폴더에서 두 번 실행 방지)
-if (!app.requestSingleInstanceLock()) {
+// 포터블 자동업데이트로 새 파일을 실행한 경우(BINING_UPDATE_RELAUNCH=1)는
+// 기존 앱이 종료될 때까지 잠금을 재시도한다 (whenReady에서 대기).
+let gotInstanceLock = app.requestSingleInstanceLock();
+const isUpdateRelaunch = process.env.BINING_UPDATE_RELAUNCH === '1';
+if (!gotInstanceLock && !isUpdateRelaunch) {
   app.quit();
   return;
 }
 
-const APP_VERSION = '1.1.8'; // Windows 포터블 빌드 버전
+const APP_VERSION = '1.2.0'; // Windows 포터블 빌드 버전
 
 // ── 앱 로그 (포터블 폴더 내) ──
 const LOG_FILE = path.join(LOG_DIR, 'bining.log');
@@ -204,31 +208,66 @@ ipcMain.on('open-external', (_e, url) => {
 });
 
 
-// 업데이트 설치형(Setup) 다운로드 후 실행 — 설치형에서만 렌더러가 호출한다.
-// 포터블은 PORTABLE_EXECUTABLE_DIR이 있어 렌더러가 다운로드 링크만 연다.
+// 업데이트 다운로드 후 실행 — 전부 앱 내부 처리 (릴리즈 페이지/브라우저 연동 없음).
+// 설치형: _Setup.exe를 임시 폴더에 받아 설치 파일 실행 후 앱 종료.
+// 포터블: 새 포터블 exe를 실행 폴더(쓰기 불가 시 다운로드 폴더)에 받아
+//         새 파일 실행 후 기존 앱 종료 (자기 교체 불가 → 새 파일로 전환).
 let updateDownloading = false;
 ipcMain.handle('download-and-run-update', async (e, url, fileName) => {
   if (updateDownloading) return { ok: false, error: 'busy' };
-  const u = new URL(String(url));
+  let u;
+  try { u = new URL(String(url)); } catch (err) { return { ok: false, error: 'bad url' }; }
   const host = u.hostname.toLowerCase();
   if (u.protocol !== 'https:' || !(host === 'github.com' || host.endsWith('.githubusercontent.com'))) {
     return { ok: false, error: 'host not allowed' };
   }
-  const safeName = String(fileName || 'Bining_Setup.exe').replace(/[^A-Za-z0-9._-]/g, '_');
-  if (!/_Setup\.exe$/i.test(safeName)) return { ok: false, error: 'not setup' };
+  const safeName = String(fileName || '').replace(/[^A-Za-z0-9._-]/g, '_');
+  const isSetup = /_Setup\.exe$/i.test(safeName);
+  if (!/^Bining[\w.-]*\.exe$/i.test(safeName)) return { ok: false, error: 'not bining exe' };
+
+  // 저장 위치 결정
+  let destDir;
+  if (isSetup) {
+    destDir = app.getPath('temp');
+  } else {
+    const exeDir = path.dirname(app.getPath('exe'));
+    const candidates = [];
+    if (process.env.PORTABLE_EXECUTABLE_DIR) candidates.push(process.env.PORTABLE_EXECUTABLE_DIR);
+    if (!/\\Temp(\\|$)/i.test(exeDir)) candidates.push(exeDir);
+    candidates.push(app.getPath('downloads'));
+    destDir = candidates[candidates.length - 1];
+    for (const c of candidates) {
+      try {
+        fs.mkdirSync(c, { recursive: true });
+        const probe = path.join(c, '.bining_write_test');
+        fs.writeFileSync(probe, 'ok'); fs.unlinkSync(probe);
+        destDir = c; break;
+      } catch (err) { /* 다음 후보 */ }
+    }
+  }
+  let dest = path.join(destDir, safeName);
+  // 현재 실행 중인 포터블 파일과 같은 이름이면 덮어쓰지 않고 -new로 저장
+  const currentExe = process.env.PORTABLE_EXECUTABLE_FILE || '';
+  if (!isSetup && currentExe &&
+      path.resolve(dest).toLowerCase() === path.resolve(currentExe).toLowerCase()) {
+    dest = path.join(destDir, safeName.replace(/\.exe$/i, '-new.exe'));
+  }
+  const partPath = dest + '.part';
+
   updateDownloading = true;
   try {
     const res = await net.fetch(u.toString(), { cache: 'no-store' });
     if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
     const total = Number(res.headers.get('content-length') || 0);
-    const dest = path.join(app.getPath('temp'), safeName);
-    const ws = fs.createWriteStream(dest);
+    const ws = fs.createWriteStream(partPath);
     const reader = res.body.getReader();
     let done = 0, lastPct = -1;
     for (;;) {
       const { done: fin, value } = await reader.read();
       if (fin) break;
-      ws.write(Buffer.from(value));
+      if (!ws.write(Buffer.from(value))) {
+        await new Promise((resolve) => ws.once('drain', resolve));
+      }
       done += value.length;
       if (total > 0) {
         const pct = Math.min(100, Math.floor(done * 100 / total));
@@ -239,16 +278,35 @@ ipcMain.handle('download-and-run-update', async (e, url, fileName) => {
       }
     }
     await new Promise((resolve, reject) => { ws.end(resolve); ws.on('error', reject); });
-    if (!fs.existsSync(dest) || fs.statSync(dest).size === 0) throw new Error('empty file');
+    if (!fs.existsSync(partPath) || fs.statSync(partPath).size === 0) throw new Error('empty file');
+    if (total > 0 && done < total) throw new Error('incomplete download');
+    try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch (err) {}
+    fs.renameSync(partPath, dest);
     try { e.sender.send('update-download-progress', 100); } catch (err) {}
-    const openErr = await shell.openPath(dest);
-    if (openErr) throw new Error(openErr);
-    log('업데이트 설치 파일 실행: ' + dest);
-    // 설치 프로그램이 파일을 교체할 수 있게 앱 종료 (설치 시작 후 약간 뒤)
-    setTimeout(() => app.quit(), 1500);
-    return { ok: true };
+
+    if (isSetup) {
+      const openErr = await shell.openPath(dest);
+      if (openErr) throw new Error(openErr);
+      log('업데이트 설치 파일 실행: ' + dest);
+      setTimeout(() => app.quit(), 1500);
+    } else {
+      const { spawn } = require('child_process');
+      const child = spawn(dest, [], {
+        detached: true, stdio: 'ignore', cwd: destDir,
+        env: Object.assign({}, process.env, {
+          BINING_UPDATE_RELAUNCH: '1',
+          PORTABLE_EXECUTABLE_DIR: destDir,
+          PORTABLE_EXECUTABLE_FILE: dest
+        })
+      });
+      child.unref();
+      log('업데이트 포터블 새 파일 실행: ' + dest);
+      setTimeout(() => app.quit(), 800);
+    }
+    return { ok: true, path: dest };
   } catch (err) {
     log('업데이트 다운로드 실패: ' + err.message);
+    try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (e2) {}
     return { ok: false, error: err.message };
   } finally {
     updateDownloading = false;
@@ -256,6 +314,14 @@ ipcMain.handle('download-and-run-update', async (e, url, fileName) => {
 });
 
 app.whenReady().then(async () => {
+  if (!gotInstanceLock) {
+    // 포터블 업데이트 전환: 기존 앱 종료까지 최대 10초 잠금 재시도
+    for (let i = 0; i < 20 && !gotInstanceLock; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      gotInstanceLock = app.requestSingleInstanceLock();
+    }
+    if (!gotInstanceLock) { app.quit(); return; }
+  }
   log(`Bining v${APP_VERSION} 시작 (Electron ${process.versions.electron})`);
   log(`포터블 데이터 경로: ${PORTABLE_DIR}`);
   // 버전이 바뀌면 HTTP 캐시를 비운다 — 이전 버전 실행에서 깨진 리소스가
