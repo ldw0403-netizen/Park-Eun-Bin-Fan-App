@@ -54,6 +54,7 @@ const LANG = {
     links: '링크 모음', contact: '문의 / 제안',
     updateCheck: '업데이트 확인', updateChecking: '확인 중…',
     updateLatest: '최신 버전입니다', updateNew: '새 버전', updateFail: '확인 실패 — 다시 눌러주세요',
+    updateTap: '눌러서 업데이트', updateDownloading: '업데이트 다운로드 중', updateDlFail: '다운로드 실패 — 다시 눌러주세요', updateAllowInstall: '설치 권한을 허용해 주세요',
     weatherLoading: '날씨 수신 중…', setRegionPrompt: '날씨 지역을 설정해 주세요',
     gpsFail: 'GPS·IP 위치 조회 실패', emailInquiry: '이메일 문의', telegram: 'Telegram',
     contactIntro: '문의나 앱에 대한 의견을 편하게 보내주세요.',
@@ -81,6 +82,7 @@ const LANG = {
     links: 'Link Collection', contact: 'Contact / Feedback',
     updateCheck: 'Check for Updates', updateChecking: 'Checking…',
     updateLatest: 'You are up to date', updateNew: 'New version', updateFail: 'Check failed — tap to retry',
+    updateTap: 'Tap to update', updateDownloading: 'Downloading update', updateDlFail: 'Download failed — tap to retry', updateAllowInstall: 'Please allow install permission',
     weatherLoading: 'Loading weather…', setRegionPrompt: 'Set a region to show weather here',
     gpsFail: 'GPS/IP location failed', emailInquiry: 'Email Inquiry', telegram: 'Telegram',
     contactIntro: 'Send us your questions or feedback about the app.',
@@ -108,6 +110,7 @@ const LANG = {
     links: 'リンク集', contact: 'お問い合わせ / ご提案',
     updateCheck: 'アップデート確認', updateChecking: '確認中…',
     updateLatest: '最新バージョンです', updateNew: '新バージョン', updateFail: '確認失敗 — もう一度押してください',
+    updateTap: 'タップして更新', updateDownloading: '更新をダウンロード中', updateDlFail: 'ダウンロード失敗 — もう一度押してください', updateAllowInstall: 'インストール許可を有効にしてください',
     weatherLoading: '天気取得中…', setRegionPrompt: '地域を設定すると天気を表示します',
     gpsFail: 'GPS・IP位置情報の取得に失敗', emailInquiry: 'メールでのお問い合わせ', telegram: 'Telegram',
     contactIntro: 'ご質問やアプリへのご意見をお気軽にお寄せください。',
@@ -135,6 +138,7 @@ const LANG = {
     links: '链接汇总', contact: '咨询 / 建议',
     updateCheck: '检查更新', updateChecking: '检查中…',
     updateLatest: '已是最新版本', updateNew: '新版本', updateFail: '检查失败 — 请再点一次',
+    updateTap: '点击更新', updateDownloading: '正在下载更新', updateDlFail: '下载失败 — 请再点一次', updateAllowInstall: '请允许安装权限',
     weatherLoading: '天气接收中…', setRegionPrompt: '设置地区后此处将显示天气',
     gpsFail: 'GPS/IP 定位失败', emailInquiry: '邮件咨询', telegram: 'Telegram',
     contactIntro: '请随时发送您的问题或对应用的意见。',
@@ -156,7 +160,7 @@ const T = () => LANG[lang] || LANG.ko;
 
 // ═══════════════════ 2. 상수/데이터 (원본에서 추출) ═══════════════════
 const IMG = '../resources/img/';
-const APP_VERSION = '1.1.7';   // 빌드 버전 (EXE/APK 공통)
+const APP_VERSION = '1.1.8';   // 빌드 버전 (EXE/APK 공통)
 
 // 홈 카드 6장 (원본 CardItem 순서·타겟 그대로)
 const CARDS = [
@@ -867,7 +871,8 @@ function renderMorePage() {
   row('🔗', t.links, 'links');
   row('📣', t.notice, 'notice');
   row('ℹ️', t.appInfo, 'info');
-  rows.push(`<div class="more-row" data-act="update"><span class="mi">🔄</span><span class="mt">${t.updateCheck}</span><span class="upd-status"></span><span class="chev">›</span></div>`);
+  const updInit = (updateState === 'new' && updateInfo) ? `${t.updateNew} v${updateInfo.latest} ⬇` : '';
+  rows.push(`<div class="more-row" data-act="update"><span class="mi">🔄</span><span class="mt">${t.updateCheck}</span><span class="upd-status">${updInit}</span><span class="chev">›</span></div>`);
   row('✉️', t.contact, 'contact');
   more.innerHTML = `
     <div class="more-hero">
@@ -971,10 +976,14 @@ function showAppInfo() {
   toast(`${t.appInfo} — Bining v${APP_VERSION} (Electron Portable)`, 4000);
 }
 
-// ═══════════════════ 14-1b. 업데이트 확인 (GitHub 최신 릴리즈 조회) ═══════════════════
+// ═══════════════════ 14-1b. 업데이트 확인/자동체크 (GitHub 최신 릴리즈) ═══════════════════
+// 실행할 때마다 조용히 자동체크하고, 새 버전이면 하단 배너를 띄운다.
+// 배너/더보기 행을 누르면: APK는 네이티브 브리지로 .apk를 받아 설치 화면을 열고,
+// Windows 포터블은 .exe 직접 다운로드 링크를 외부 브라우저로 연다.
 const UPDATE_API_URL = 'https://api.github.com/repos/ldw0403-netizen/Park-Eun-Bin-Fan-App/releases/latest';
 const UPDATE_PAGE_URL = 'https://github.com/ldw0403-netizen/Park-Eun-Bin-Fan-App/releases/latest';
-let updateState = 'idle'; // idle | checking | latest | new | fail
+let updateState = 'idle'; // idle | checking | latest | new | fail | downloading
+let updateInfo = null;    // { latest, apkUrl, apkName, exeUrl, pageUrl }
 function cmpVersion(a, b) {
   const pa = String(a).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
   const pb = String(b).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -983,24 +992,132 @@ function cmpVersion(a, b) {
   }
   return 0;
 }
+async function fetchLatestRelease() {
+  const txt = await bridgeFetchText(UPDATE_API_URL);
+  const d = JSON.parse(txt);
+  const tag = d && d.tag_name ? String(d.tag_name) : '';
+  if (!tag) throw new Error('no tag');
+  const assets = Array.isArray(d.assets) ? d.assets : [];
+  const pick = (re) => assets.find(a => a && a.browser_download_url && re.test(String(a.name || '')));
+  const apk = pick(/\.apk$/i);
+  const setup = pick(/_Setup\.exe$/i);
+  const exe = assets.find(a => a && a.browser_download_url &&
+    /\.exe$/i.test(String(a.name || '')) && !/_Setup\.exe$/i.test(String(a.name || '')));
+  return {
+    latest: tag.replace(/^v/i, ''),
+    apkUrl: apk ? apk.browser_download_url : '',
+    apkName: apk ? String(apk.name) : 'Bining_update.apk',
+    exeUrl: exe ? exe.browser_download_url : '',
+    setupUrl: setup ? setup.browser_download_url : '',
+    setupName: setup ? String(setup.name) : 'Bining_Setup.exe',
+    pageUrl: (d && d.html_url) || UPDATE_PAGE_URL
+  };
+}
+function setMoreUpdateStatus(txt) {
+  const el = document.querySelector('#more .upd-status');
+  if (el) el.textContent = txt;
+}
+function showUpdateBanner() {
+  if (!updateInfo || document.getElementById('updateBanner')) return;
+  const t = T();
+  const tabbar = document.getElementById('tabbar');
+  const bottom = (tabbar ? tabbar.offsetHeight : 56) + 10;
+  const banner = document.createElement('div');
+  banner.id = 'updateBanner';
+  banner.style.cssText = 'position:fixed;left:12px;right:12px;bottom:' + bottom + 'px;z-index:98;' +
+    'background:linear-gradient(135deg,#fa0587,#ff7fbf);color:#fff;border-radius:16px;' +
+    'padding:13px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;' +
+    'box-shadow:0 8px 24px rgba(250,5,135,.35);font-size:14px;font-weight:700;';
+  banner.innerHTML =
+    '<span style="font-size:20px;">🔄</span>' +
+    '<span class="ub-text" style="flex:1;line-height:1.35;">' +
+      t.updateNew + ' v' + updateInfo.latest + ' — ' + t.updateTap + '</span>' +
+    '<span class="ub-close" style="font-size:18px;padding:2px 6px;opacity:.9;">×</span>';
+  banner.addEventListener('click', () => startUpdateInstall());
+  banner.querySelector('.ub-close').addEventListener('click', (e) => {
+    e.stopPropagation();
+    banner.remove();
+  });
+  document.body.appendChild(banner);
+}
+function setBannerText(txt) {
+  const el = document.querySelector('#updateBanner .ub-text');
+  if (el) el.textContent = txt;
+}
+function startUpdateInstall() {
+  if (!updateInfo || updateState === 'downloading') return;
+  const t = T();
+  const isAndroid = !!(window.bining && bining.platform === 'android');
+  if (isAndroid && typeof bining.downloadAndInstallApk === 'function' && updateInfo.apkUrl) {
+    updateState = 'downloading';
+    showUpdateBanner();
+    setBannerText(t.updateDownloading + '… 0%');
+    setMoreUpdateStatus(t.updateDownloading + '…');
+    try {
+      bining.downloadAndInstallApk(updateInfo.apkUrl, updateInfo.apkName);
+    } catch (e) {
+      updateState = 'new';
+      setBannerText(t.updateDlFail);
+    }
+    return;
+  }
+  // Windows 설치형: Setup 자산을 받아 설치 파일 실행까지
+  if (window.bining && bining.isPortable === false &&
+      typeof bining.downloadAndRunUpdate === 'function' && updateInfo.setupUrl) {
+    updateState = 'downloading';
+    showUpdateBanner();
+    setBannerText(t.updateDownloading + '… 0%');
+    setMoreUpdateStatus(t.updateDownloading + '…');
+    bining.downloadAndRunUpdate(updateInfo.setupUrl, updateInfo.setupName)
+      .then((r) => {
+        if (!r || !r.ok) {
+          updateState = 'new';
+          setBannerText(t.updateDlFail);
+          setMoreUpdateStatus(t.updateDlFail);
+        }
+      })
+      .catch(() => {
+        updateState = 'new';
+        setBannerText(t.updateDlFail);
+        setMoreUpdateStatus(t.updateDlFail);
+      });
+    return;
+  }
+  // Windows 포터블: 자기 교체 불가 → 포터블 .exe 직접 다운로드 링크를 브라우저로
+  ext(updateInfo.exeUrl || updateInfo.setupUrl || updateInfo.pageUrl || UPDATE_PAGE_URL);
+  toast(t.updateDownloading + ' — v' + updateInfo.latest, 3600);
+}
+// 네이티브(APK) 다운로드 진행/결과 콜백
+window.__biningUpdateProgress = function (pct) {
+  const t = T();
+  if (pct >= 100) setBannerText(t.updateDownloading + '… 100%');
+  else setBannerText(t.updateDownloading + '… ' + pct + '%');
+};
+window.__biningUpdateError = function () {
+  updateState = 'new';
+  setBannerText(T().updateDlFail);
+  setMoreUpdateStatus(T().updateDlFail);
+};
+window.__biningUpdateNeedPermission = function () {
+  // 설치 권한 화면으로 이동한 상태 — 허용 후 돌아오면 네이티브가 설치 화면을 연다
+  updateState = 'new';
+  setBannerText(T().updateAllowInstall);
+  toast(T().updateAllowInstall, 4200);
+};
 async function checkForUpdate(rowEl) {
   const t = T();
   const status = rowEl ? rowEl.querySelector('.upd-status') : null;
   const setStatus = (txt) => { if (status) status.textContent = txt; };
-  if (updateState === 'new') { ext(UPDATE_PAGE_URL); return; } // 새 버전 표시 상태에선 다운로드 페이지 열기
-  if (updateState === 'checking') return;
+  if (updateState === 'new') { startUpdateInstall(); return; } // 새 버전 표시 상태에선 설치 시작
+  if (updateState === 'checking' || updateState === 'downloading') return;
   updateState = 'checking';
   setStatus(t.updateChecking);
   try {
-    const txt = await bridgeFetchText(UPDATE_API_URL);
-    const d = JSON.parse(txt);
-    const tag = d && d.tag_name ? String(d.tag_name) : '';
-    if (!tag) throw new Error('no tag');
-    const latest = tag.replace(/^v/i, '');
-    if (cmpVersion(latest, APP_VERSION) > 0) {
+    updateInfo = await fetchLatestRelease();
+    if (cmpVersion(updateInfo.latest, APP_VERSION) > 0) {
       updateState = 'new';
-      setStatus(`${t.updateNew} v${latest} ⬇`);
-      toast(`${t.updateNew} v${latest}`, 3600);
+      setStatus(`${t.updateNew} v${updateInfo.latest} ⬇`);
+      showUpdateBanner();
     } else {
       updateState = 'latest';
       setStatus(`${t.updateLatest} (v${APP_VERSION})`);
@@ -1011,6 +1128,21 @@ async function checkForUpdate(rowEl) {
     setStatus(t.updateFail);
     toast(t.updateFail, 3600);
   }
+}
+// 실행 시 자동체크: 실패/최신이면 아무것도 띄우지 않음
+async function autoCheckUpdate() {
+  if (updateState !== 'idle') return;
+  try {
+    const info = await fetchLatestRelease();
+    if (cmpVersion(info.latest, APP_VERSION) > 0) {
+      updateInfo = info;
+      updateState = 'new';
+      setMoreUpdateStatus(`${T().updateNew} v${info.latest} ⬇`);
+      showUpdateBanner();
+    } else {
+      updateState = 'latest';
+    }
+  } catch (e) { /* 조용히 무시 */ }
 }
 
 // ═══════════════════ 14-2. 링크 모음 — 원본 CustomLinksPage (사이트 등록·삭제·저장 화면) ═══════════════════
@@ -1142,6 +1274,11 @@ function applyLanguage() {
 // ═══════════════════ 16. 초기화 ═══════════════════
 preloadNavStrips();
 setTabbarStrip(0);
+// 실행할 때마다 업데이트 자동체크 (첫 화면 뜬 뒤 조용히)
+if (window.bining && typeof bining.onUpdateProgress === 'function') {
+  bining.onUpdateProgress((pct) => window.__biningUpdateProgress(pct));
+}
+setTimeout(autoCheckUpdate, 1500);
 updateWeatherUI();
 fetchWeather().then(() => showWeatherPopupOnce());
 // 10분마다 날씨 갱신 (원본 주기적 새로고침)

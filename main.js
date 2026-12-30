@@ -82,7 +82,7 @@ if (!app.requestSingleInstanceLock()) {
   return;
 }
 
-const APP_VERSION = '1.1.7'; // Windows 포터블 빌드 버전
+const APP_VERSION = '1.1.8'; // Windows 포터블 빌드 버전
 
 // ── 앱 로그 (포터블 폴더 내) ──
 const LOG_FILE = path.join(LOG_DIR, 'bining.log');
@@ -200,6 +200,58 @@ ipcMain.on('open-external', (_e, url) => {
       }
       if (!launched) shell.openExternal(target).catch(err => log('fallback openExternal err: ' + err.message));
     }
+  }
+});
+
+
+// 업데이트 설치형(Setup) 다운로드 후 실행 — 설치형에서만 렌더러가 호출한다.
+// 포터블은 PORTABLE_EXECUTABLE_DIR이 있어 렌더러가 다운로드 링크만 연다.
+let updateDownloading = false;
+ipcMain.handle('download-and-run-update', async (e, url, fileName) => {
+  if (updateDownloading) return { ok: false, error: 'busy' };
+  const u = new URL(String(url));
+  const host = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || !(host === 'github.com' || host.endsWith('.githubusercontent.com'))) {
+    return { ok: false, error: 'host not allowed' };
+  }
+  const safeName = String(fileName || 'Bining_Setup.exe').replace(/[^A-Za-z0-9._-]/g, '_');
+  if (!/_Setup\.exe$/i.test(safeName)) return { ok: false, error: 'not setup' };
+  updateDownloading = true;
+  try {
+    const res = await net.fetch(u.toString(), { cache: 'no-store' });
+    if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+    const total = Number(res.headers.get('content-length') || 0);
+    const dest = path.join(app.getPath('temp'), safeName);
+    const ws = fs.createWriteStream(dest);
+    const reader = res.body.getReader();
+    let done = 0, lastPct = -1;
+    for (;;) {
+      const { done: fin, value } = await reader.read();
+      if (fin) break;
+      ws.write(Buffer.from(value));
+      done += value.length;
+      if (total > 0) {
+        const pct = Math.min(100, Math.floor(done * 100 / total));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          try { e.sender.send('update-download-progress', pct); } catch (err) {}
+        }
+      }
+    }
+    await new Promise((resolve, reject) => { ws.end(resolve); ws.on('error', reject); });
+    if (!fs.existsSync(dest) || fs.statSync(dest).size === 0) throw new Error('empty file');
+    try { e.sender.send('update-download-progress', 100); } catch (err) {}
+    const openErr = await shell.openPath(dest);
+    if (openErr) throw new Error(openErr);
+    log('업데이트 설치 파일 실행: ' + dest);
+    // 설치 프로그램이 파일을 교체할 수 있게 앱 종료 (설치 시작 후 약간 뒤)
+    setTimeout(() => app.quit(), 1500);
+    return { ok: true };
+  } catch (err) {
+    log('업데이트 다운로드 실패: ' + err.message);
+    return { ok: false, error: err.message };
+  } finally {
+    updateDownloading = false;
   }
 });
 
