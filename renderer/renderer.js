@@ -160,7 +160,7 @@ const T = () => LANG[lang] || LANG.ko;
 
 // ═══════════════════ 2. 상수/데이터 (원본에서 추출) ═══════════════════
 const IMG = '../resources/img/';
-const APP_VERSION = '1.1.8';   // 빌드 버전 (EXE/APK 공통)
+const APP_VERSION = '1.1.9';   // 빌드 버전 (EXE/APK 공통)
 
 // 홈 카드 6장 (원본 CardItem 순서·타겟 그대로)
 const CARDS = [
